@@ -9,6 +9,19 @@ Formerly *RCON Client*.
 * **Saved servers**: switch between them with one command or in the settings screen
 * **Live console** in chat (HungerBridge)
 
+![Console mode: commands and their output in chat, the mode indicator, and suggestions for the gamemode command](docs/console-mode.png)
+
+## Installing
+
+1. Download `Sidedoor-<version>.jar` from the [releases](https://github.com/HungerNet/Sidedoor/releases).
+   2.0 is a beta for now, so it is listed as a *pre-release*.
+2. Put it into the `mods/` folder of your **client**. On Fabric, add
+   [Fabric API](https://modrinth.com/mod/fabric-api) too.
+3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/rc list`.
+
+The Minecraft server needs no mod: RCON is part of Minecraft, and HungerBridge is a server plugin
+or mod of its own.
+
 ## Supported versions
 
 | Minecraft | Fabric | NeoForge | Java |
@@ -16,38 +29,44 @@ Formerly *RCON Client*.
 | 1.21.11 | ✅ | ✅ | 21+ |
 | 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | ✅ | ✅ | 25+ |
 
-**One jar for everything**: put the same `Sidedoor-<version>.jar` into `mods/`.
+**One jar for everything**: the same file works on both loaders and all of these versions.
 
-* Fabric: needs [Fabric API](https://modrinth.com/mod/fabric-api) and Fabric Loader 0.19.2 or
-  newer. With [Mod Menu](https://modrinth.com/mod/modmenu) you get a settings button in the mod list.
+* Fabric: needs Fabric API and Fabric Loader 0.19.2 or newer. With
+  [Mod Menu](https://modrinth.com/mod/modmenu) you get a settings button in the mod list.
 * NeoForge: needs nothing else. The settings are behind *Config* in the mod list.
-
-The Minecraft server needs no mod: RCON is part of Minecraft, and HungerBridge is a server plugin
-or mod of its own.
 
 ## Adding a server
 
-In the settings screen (mod list, or `/rcon config`), or with a command:
+Use the settings screen (mod list, or `/rcon config`), or a command as below.
 
-**RCON.** Set `enable-rcon=true` and `rcon.password` in `server.properties`, then:
+### RCON
+
+Set `enable-rcon=true` and `rcon.password` in the server's `server.properties`, restart the server,
+then type in chat:
 
 ```
 /rcon add survival rcon example.com 25575 my password
 ```
 
-**HungerBridge** (5.x). The policies it comes with do not allow running commands, so add one to
-its `policies.yaml` and restart the server:
+### HungerBridge
+
+Needs [HungerBridge](https://modrinth.com/project/hungerbridge) 5 on the server (an alpha for
+now). The policies it comes with do not allow running commands, so add one to the list in its
+`policies.yaml`:
 
 ```yaml
+policies:
+  # ...
   - id: console
     default-expiry: 0
     permissions: ["server.run", "server.stream", "players.list"]
 ```
 
 `server.run` is for commands, `server.stream` for the live console and `players.list` for
-completing player names. Then create a token in the *server's* console:
+completing player names. Then load it and create a token, in the *server's* console:
 
 ```
+hb reload
 hb token create my-name console
 ```
 
@@ -58,13 +77,14 @@ It prints a pickup path that works once, for five minutes. Put the server's addr
 ```
 
 By default HungerBridge accepts connections only from its own machine. To reach it from elsewhere,
-change `bind-address` in its `config.yaml` and the `ips` list in its `security.yaml`.
+change `bind-address` in its `config.yaml` and the `ips` list in its `security.yaml`, then restart
+the server.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `/rc` | Console mode: everything you type in chat runs as a console command |
+| `/rc` | Console mode: what you type in chat runs as a console command. Anything with a `/` still runs as yourself |
 | `/rc <command>` | Run one console command |
 | `/ac` | Back to normal chat |
 | `/ac <message>` | Send one normal chat message, also while in console mode |
@@ -104,9 +124,10 @@ change `bind-address` in its `config.yaml` and the `ips` list in its `security.y
 Remove the old jar. The server saved in `config/rconclient.properties` is imported as `default`;
 the old file is left as it is and no longer used, so you can delete it.
 
-## Building
+## Problems and ideas
 
-See [BUILDING.md](BUILDING.md).
+Open an [issue](https://github.com/HungerNet/Sidedoor/issues). What changed in each version is in
+the [changelog](CHANGELOG.md); how to build and test the mod is in [BUILDING.md](BUILDING.md).
 
 ## License
 
