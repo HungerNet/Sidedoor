@@ -1,14 +1,14 @@
-"""Join a real server with a real Minecraft client and use RCON Client from chat, by keyboard.
+"""Join a real server with a real Minecraft client and use Backchannel from chat, by keyboard.
 
-    xvfb-run -a -s "-screen 0 1280x720x24" python ci/client_test.py --minecraft 26.3 \
-        --jar build/libs/RCON-Client-<version>.jar --java /path/to/jdk25/bin/java
+    xvfb-run -a -s "-screen 0 1280x720x24" python ci/client_test.py --loader fabric --minecraft 26.3 \\
+        --jar build/libs/Backchannel-<version>.jar --java /path/to/jdk25/bin/java
 
-``--server vanilla`` (default) tests the Fabric mod: the client runs the jar, the server is
-unmodified. ``--server paper|purpur|folia`` tests the plugin's chat mode: the server runs the
-jar, the client has no mod. The client runs in offline mode on localhost.
+``--loader fabric|neoforge`` is what the client runs the jar with. ``--server vanilla`` tests RCON
+against an unmodified server, ``--server paper`` also tests HungerBridge, which runs there as a
+plugin. The client runs in offline mode on localhost.
 
-Needs xdotool and an X display (Xvfb is enough) and only the Python standard library. Exit
-code 0 = pass.
+Needs xdotool, ImageMagick and an X display (Xvfb is enough) and only the Python standard
+library. Exit code 0 = pass.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from servers import CACHE, RCON_PASSWORD, Process, Server, check, download, getJ
 PLAYER = "CiPlayer"
 FABRIC_META = "https://meta.fabricmc.net/v2/versions/loader"
 FABRIC_MAVEN = "https://maven.fabricmc.net/"
+NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/net/neoforged/neoforge/"
 
 
 def allowed(rules: list) -> bool:
@@ -67,16 +68,35 @@ def fabricApi(minecraft: str) -> Path:
     return download(f"{base}{urllib.parse.quote(version)}/{urllib.parse.quote(name)}", CACHE / "mods" / name)
 
 
-class Client(Process):
-    """The game client, joining the local server on start."""
+def neoForge(minecraft: str, java: str) -> tuple:
+    """Installs the newest NeoForge for ``minecraft``: its directory and version JSON."""
+    prefix = (minecraft[2:] if minecraft.startswith("1.") else minecraft if minecraft.count(".") == 2 else minecraft + ".0") + "."
+    metadata = download(NEOFORGE_MAVEN + "maven-metadata.xml", CACHE / "neoforge.xml").read_text()
+    versions = [v for v in re.findall(r"<version>([^<]+)</version>", metadata) if re.fullmatch(re.escape(prefix) + r"\d+(-beta)?", v)]
+    version = max(versions, key=lambda v: int(re.sub(r"\D", "", v[len(prefix):])))
+    root = (CACHE / "neoforge" / version).resolve()
+    profile = root / "versions" / f"neoforge-{version}" / f"neoforge-{version}.json"
+    if not (root / "installed").exists():
+        installer = download(f"{NEOFORGE_MAVEN}{version}/neoforge-{version}-installer.jar", root / "installer.jar")
+        (root / "launcher_profiles.json").write_text('{"profiles":{}}')
+        result = subprocess.run([java, "-jar", str(installer), "--installClient", str(root)], cwd=root, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if result.returncode:
+            raise SystemExit(f"FAIL NeoForge installer: {result.stdout[-2000:]}")
+        (root / "installed").touch()
+    return root, json.loads(profile.read_text())
 
-    def __init__(self, minecraft: str, java: str, workdir: Path, port: int, mod: Path = None):
+
+class Client(Process):
+    """The game client with the mod, joining the local server on start."""
+
+    def __init__(self, loader: str, minecraft: str, java: str, workdir: Path, port: int, mod: Path):
         self.workdir = workdir
         shutil.rmtree(workdir, ignore_errors=True)
         (workdir / "mods").mkdir(parents=True)
         (workdir / "options.txt").write_text(
             "onboardAccessibility:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n"
-            "pauseOnLostFocus:false\nrenderDistance:2\nsimulationDistance:5\nmaxFps:30\nnarrator:0\n")
+            "pauseOnLostFocus:false\nrenderDistance:2\nsimulationDistance:5\nmaxFps:30\nnarrator:0\nguiScale:2\n")
         version = versionJson(minecraft)
         libraries = CACHE / "libraries"
         classpath = {}
@@ -85,131 +105,196 @@ class Client(Process):
                 artifact = library["downloads"]["artifact"]
                 classpath[re.sub(r":[^:]+(:|$)", r"\1", library["name"].split(":", 1)[1])
                           + library["name"].split(":")[0]] = download(artifact["url"], libraries / artifact["path"])
-        main = version["mainClass"]
-        if mod:
-            loader = next(v["loader"]["version"] for v in getJson(f"{FABRIC_META}/{minecraft}") if v["loader"]["stable"])
-            profile = getJson(f"{FABRIC_META}/{minecraft}/{loader}/profile/json")
-            main = profile["mainClass"]
+        shutil.copy(mod, workdir / "mods" / mod.name)
+        jvm, game = [], []
+        if loader == "fabric":
+            loader_version = next(v["loader"]["version"] for v in getJson(f"{FABRIC_META}/{minecraft}") if v["loader"]["stable"])
+            profile = getJson(f"{FABRIC_META}/{minecraft}/{loader_version}/profile/json")
             for library in profile["libraries"]:
                 group, artifact, _ = library["name"].split(":")
                 path = mavenPath(library["name"])
                 classpath[artifact + group] = download(library["url"] + path, libraries / path)  # newer ASM wins
-            for jar in (mod, fabricApi(minecraft)):
-                shutil.copy(jar, workdir / "mods" / jar.name)
-        classpath["client"] = download(version["downloads"]["client"]["url"], CACHE / "clients" / f"{minecraft}.jar")
+            api = fabricApi(minecraft)
+            shutil.copy(api, workdir / "mods" / api.name)
+            classpath["client"] = download(version["downloads"]["client"]["url"], CACHE / "clients" / f"{minecraft}.jar")
+        else:
+            root, profile = neoForge(minecraft, java)
+            for library in profile["libraries"]:
+                group, artifact, *_ = library["name"].split(":")
+                classifier = library["name"].split(":")[3] if library["name"].count(":") > 2 else ""
+                classpath[artifact + (":" + classifier if classifier else "") + group] = root / "libraries" / library["downloads"]["artifact"]["path"]
+            jvm = [a.replace("${library_directory}", str(root / "libraries")).replace("${classpath_separator}", os.pathsep)
+                   .replace("${version_name}", profile["id"]) for a in profile["arguments"]["jvm"]]
+            game = profile["arguments"]["game"]
         # The UUID an offline-mode server gives this name.
         digest = bytearray(hashlib.md5(f"OfflinePlayer:{PLAYER}".encode()).digest())
         digest[6], digest[8] = digest[6] & 0x0F | 0x30, digest[8] & 0x3F | 0x80
-        command = [java, "-Xmx2G", "-cp", os.pathsep.join(str(p.resolve()) for p in classpath.values()), main,
+        command = [java, "-Xmx2G", *jvm, "-cp", os.pathsep.join(str(p.resolve()) for p in classpath.values()), profile["mainClass"], *game,
                    "--username", PLAYER, "--uuid", str(uuid.UUID(bytes=bytes(digest))), "--accessToken", "0",
                    "--version", minecraft, "--gameDir", ".", "--assetsDir", str(assets(version).resolve()),
                    "--assetIndex", version["assetIndex"]["id"], "--width", "1280", "--height", "720",
                    "--quickPlayMultiplayer", f"127.0.0.1:{port}"]
         # CI has no GPU: render in software. SDL (Minecraft 26.3+) finds no usable GLX visual in Xvfb, but EGL works.
-        super().__init__(command, workdir, workdir / "client.log", 
+        super().__init__(command, workdir, workdir / "client.log",
                          dict(os.environ, LIBGL_ALWAYS_SOFTWARE="1", SDL_VIDEO_FORCE_EGL="1"))
+
+    def key(self, *keys: str) -> None:
+        subprocess.run(["xdotool", "key", *keys], check=True)
+        time.sleep(0.3)
+
+    def write(self, text: str) -> None:
+        subprocess.run(["xdotool", "type", "--delay", "15", text], check=True)
+        time.sleep(0.3)
+
+    def waitUntilReady(self) -> None:
+        """Waits until chat takes input. Digits are safe to press while it is not open yet: they only pick an item slot."""
+        mark = self.mark()
+        for _ in range(30):
+            self.type("1")
+            time.sleep(1)
+            if any(re.search(rf"\[CHAT\].*<{PLAYER}> \S*1$", line) for line in self.since(mark)):
+                return
+        raise SystemExit("FAIL chat never opened")
+
+    def openChat(self) -> None:
+        self.key("t")
+        time.sleep(0.7)
 
     def type(self, text: str) -> int:
         """Enters ``text`` in chat; returns a mark from before."""
         mark = self.mark()
-        subprocess.run(["xdotool", "key", "t"], check=True)
-        time.sleep(0.7)
-        subprocess.run(["xdotool", "type", "--delay", "15", text], check=True)
-        time.sleep(0.3)
-        subprocess.run(["xdotool", "key", "Return"], check=True)
-        time.sleep(0.3)
+        self.openChat()
+        self.write(text)
+        self.key("Return")
         return mark
+
+    def complete(self, typed: str, expect: str) -> None:
+        """Types ``typed``, takes the proposal with Tab, and waits for the command that is run."""
+        mark = self.mark()
+        self.openChat()
+        self.write(typed)
+        time.sleep(1.5)  # the server is asked for proposals
+        self.key("Tab")
+        self.key("Return")
+        self.waitFor(rf"\[CHAT\].*> {expect}$", 15, mark)
+        check(True, f"Tab completes {typed!r} to {expect!r}")
 
     def chat(self, text: str, expect: str) -> str:
         """Enters ``text`` and waits for a chat line that matches ``expect``."""
         return self.waitFor(rf"\[CHAT\].*{expect}", 30, self.type(text))
 
-    def screenshot(self) -> None:
-        if shutil.which("import"):
-            subprocess.run(["import", "-window", "root", str(self.workdir / "screen.png")], check=False)
+    def screenshot(self, name: str) -> Path:
+        path = self.workdir / f"{name}.png"
+        subprocess.run(["import", "-window", "root", str(path)], check=True)
+        return path
+
+    def indicator(self) -> str:
+        """The color of the mode indicator's dot (guiScale 2), as "r,g,b"."""
+        time.sleep(0.5)
+        pixel = subprocess.run(["convert", str(self.screenshot("indicator")), "-crop", "1x1+14+670", "-depth", "8", "rgb:-"],
+                               check=True, stdout=subprocess.PIPE).stdout
+        return ",".join(str(value) for value in pixel)
 
 
-def chatModeTest(client: Client, server: Server) -> None:
-    """The same for the mod and the plugin: chat becomes RCON commands and back."""
+GREEN = "85,255,85"
+
+
+def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> None:
+    """The same for each connection type. ``runs``: how the server logs its "say" command."""
     marker = uuid.uuid4().hex[:8]
     said = rf"<{PLAYER}> "
 
-    line = client.chat("/rc list", r"\[RCON\] There are 1 ")
+    line = client.chat("/rc list", rf"\[{name}\] There are 1 ")
     check(True, f"/rc <command>: {line}")
+    client.complete("/rc whitel", "whitelist")
+    client.complete("/rc whitelist rel", "whitelist reload")
+    check(client.indicator() != GREEN, "no indicator in normal mode")
 
-    client.chat("/rc", r"\[RCON\] Chat redirected")
+    client.chat("/rc", rf"\[Backchannel\] Chat now goes to the console of {name}")
+    check(client.indicator() == GREEN, "the indicator shows console mode")
     start = server.mark()
-    client.chat(f"say rcon-{marker}", rf"\[RCON\] > say rcon-{marker}")
-    server.waitFor(rf"\[Rcon\] rcon-{marker}", 15, start)
-    check(True, "RCON mode: chat runs as a command")
+    client.chat(f"say bridge-{marker}", rf"\[{name}\] > say bridge-{marker}")
+    server.waitFor(rf"{runs} bridge-{marker}", 15, start)
+    check(True, "console mode: chat runs as a command")
+    client.complete(f"execute as {PLAYER} run gamemode crea", f"execute as {PLAYER} run gamemode creative")
+    client.complete(f"gamemode creative {PLAYER[:3]}", f"gamemode creative {PLAYER}")
 
     client.type(f"/ac list {marker}")
     server.waitFor(rf"{said}list {marker}", 15, start)
-    check(not any(f"[RCON] > list {marker}" in line for line in client.lines), "RCON mode: /ac <message> is sent as chat, not to RCON")
+    check(not any(f"] > list {marker}" in line for line in client.lines), "console mode: /ac <message> is sent as chat, not to the console")
 
-    client.chat("/ac", r"\[RCON\] Chat returned to normal")
+    client.chat("/ac", r"\[Backchannel\] Chat is back to normal")
     client.type(f"plain-{marker}")
     server.waitFor(rf"{said}plain-{marker}", 15, start)
-    leaked = [line for line in server.since(start) if re.search(rf"{said}say rcon-", line)]
-    check(not leaked, f"normal mode: chat is chat again; RCON commands never were ({leaked})")
+    leaked = [line for line in server.since(start) if re.search(rf"{said}(say|gamemode|execute) ", line)]
+    check(not leaked, f"normal mode: chat is chat again; commands never were ({leaked})")
 
 
-def modTest(client: Client, server: Server) -> None:
-    client.chat("/rcon", r"Status: Not configured")
-    client.chat(f"/rcon parameter 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[RCON\] Connected and authenticated")
-    check(True, "connects with a password containing spaces and symbols")
-    chatModeTest(client, server)
+def hungerBridgeTest(client: Client, server: Server) -> None:
+    link = server.pickupLink()
+    client.chat(f"/rcon add bridge hungerbridge {link}", r"\[Backchannel\] Connected to bridge")
+    check(True, "HungerBridge: a pickup link adds the server")
+    consoleModeTest(client, server, "bridge", r"\[(Not Secure\] \[)?\S+\]")
+
+    marker = uuid.uuid4().hex[:8]
+    client.chat("/rcon console", r"\[bridge\] Live console on")
+    mark = client.mark()
+    server.send(f"say live-{marker}")
+    client.waitFor(rf"\[CHAT\] \[bridge\] \[.*live-{marker}", 15, mark)
+    check(True, "the live console appears in chat")
+    client.chat("/rcon console", r"\[Backchannel\] Live console off")
+
+    history = (client.workdir / "command_history.txt").read_text()
+    check("/rc list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
+
+
+def test(client: Client, server: Server, hunger_bridge: bool) -> None:
+    client.chat("/rcon", r"Status: No server selected")
+    client.chat(f"/rcon add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Backchannel\] Connected to survival")
+    check(True, "RCON: connects with a password containing spaces and symbols")
+    consoleModeTest(client, server, "survival", r"\[Rcon\]")
     history = (client.workdir / "command_history.txt").read_text()
     check("/rc list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
-    config = (client.workdir / "config" / "rconclient.properties").read_text()
-    check("password=" in config and RCON_PASSWORD not in config, "the config does not show the password")
+    if hunger_bridge:
+        hungerBridgeTest(client, server)
+        client.chat("/rcon use survival", r"\[Backchannel\] Connected to survival")
+        client.chat("/rc seed", r"\[survival\] Seed: ")
+        check(True, "/rcon use switches between saved servers")
+    config = (client.workdir / "config" / "backchannel.json").read_text()
+    check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
 
-
-def pluginTest(client: Client, server: Server) -> None:
-    client.type("/rc list")
-    time.sleep(2)
-    check(not any("[RCON] >" in line for line in client.lines), "players without permission cannot use /rc")
-    server.send(f"op {PLAYER}")
-    server.waitFor(r"Made .* a server operator", 15)
-    server.send(f"rcon parameter 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}")
-    server.waitFor(r"\[RCON\] Connected and authenticated", 15)
-    client.chat("/rcon parameter 127.0.0.1 1 secret", r"\[RCON\] Use /rcon parameter in the server console")
-    check(True, "players cannot enter the password in game")
-    chatModeTest(client, server)
-
-    client.chat("/rc", r"\[RCON\] Chat redirected")
-    server.send(f"deop {PLAYER}")
-    server.waitFor(r"Made .* no longer a server operator", 15)
-    marker = uuid.uuid4().hex[:8]
-    client.chat(f"say {marker}", r"\[RCON\] You may no longer use RCON")
-    check(not any(marker in line for line in server.lines), "losing the permission ends RCON mode without leaking the command")
+    client.type("/rcon config")
+    time.sleep(1.5)
+    client.screenshot("settings")
+    client.key("Escape")
+    client.chat("/rcon list", r"> survival - RCON, 127\.0\.0\.1")
+    check(True, "the settings screen opens and closes")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--server", default="vanilla", choices=["vanilla", "paper", "purpur", "folia"])
+    parser.add_argument("--loader", required=True, choices=["fabric", "neoforge"])
+    parser.add_argument("--server", default="vanilla", choices=["vanilla", "paper"])
     parser.add_argument("--minecraft", required=True)
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--java", default="java")
     parser.add_argument("--workdir", type=Path, default=Path("."), help="gets test-server/ and test-client/")
-    parser.add_argument("--port", type=int, default=25565, help="game port; RCON uses the next one")
+    parser.add_argument("--port", type=int, default=25565, help="game port; RCON and HungerBridge use the next two")
     args = parser.parse_args()
-    mod = args.server == "vanilla"
 
     server = client = None
     try:
-        server = Server(args.server, args.minecraft, args.java, args.workdir / "test-server", args.port,
-                        plugin=None if mod else args.jar)
-        client = Client(args.minecraft, args.java, args.workdir / "test-client", args.port,
-                        mod=args.jar if mod else None)
+        server = Server(args.server, args.minecraft, args.java, args.workdir / "test-server", args.port)
+        client = Client(args.loader, args.minecraft, args.java, args.workdir / "test-client", args.port, args.jar)
         server.waitFor(rf"{PLAYER} joined the game", 300)
-        time.sleep(5)  # the loading screen closes shortly after
-        (modTest if mod else pluginTest)(client, server)
+        time.sleep(3)  # the loading screen closes shortly after
+        client.waitUntilReady()
+        test(client, server, args.server == "paper")
         if client.process.poll() is not None:
             raise SystemExit("FAIL the client exited")
     finally:
         if client:
-            client.screenshot()
+            client.screenshot("end")
             client.kill()
         if server:
             server.stop()

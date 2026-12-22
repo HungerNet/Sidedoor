@@ -1,24 +1,34 @@
 {
   "schemaVersion": 1,
-  "id": "rconclient_mc26",
+  "id": "backchannel_mc26",
   "version": "${version}",
-  "name": "RCON Client runtime (Minecraft 26.x)",
-  "description": "Nested in RCON Client; Fabric Loader loads it only on Minecraft 26.1.2 to 26.4.x.",
+  "name": "Backchannel runtime (Minecraft 26.1.2 to 26.3)",
+  "description": "Nested in Backchannel; Fabric Loader loads it only on Minecraft 26.1.2 to 26.3.",
   "license": "MIT",
-  "provides": ["rconclient_runtime"],
+  "provides": [
+    "backchannel_runtime"
+  ],
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.ifamishedx.rconclient.fabric.RconClientFabric"
+      "com.ifamishedx.backchannel.fabric.BackchannelFabric"
     ]
   },
   "mixins": [
-    "rconclient-mc26.mixins.json"
+    "backchannel-mc26.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.19.2",
-    "minecraft": ">=26.1.2 <26.5-",
+    "minecraft": ">=26.1.2 <26.4-",
     "java": ">=25",
     "fabric-api": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "badges": [
+        "library"
+      ],
+      "parent": "backchannel"
+    }
   }
 }

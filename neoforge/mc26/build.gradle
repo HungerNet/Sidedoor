@@ -1,0 +1,17 @@
+plugins {
+    id 'net.neoforged.moddev'
+}
+
+// Minecraft 26.1.2 to 26.3. Compiled against the oldest version of the range.
+apply from: '../variant.gradle'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25) // reads Minecraft 26's class files
+}
+
+neoForge {
+    enable {
+        version = '26.1.2.130'
+        disableRecompilation = true // only to compile against: no need for Minecraft's sources
+    }
+}

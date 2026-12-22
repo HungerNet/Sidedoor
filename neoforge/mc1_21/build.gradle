@@ -1,0 +1,13 @@
+plugins {
+    id 'net.neoforged.moddev'
+}
+
+// Minecraft 1.21.11. Compiled against the oldest version of the range.
+apply from: '../variant.gradle'
+
+neoForge {
+    enable {
+        version = '21.11.48'
+        disableRecompilation = true // only to compile against: no need for Minecraft's sources
+    }
+}

@@ -1,13 +1,17 @@
-// Shared setup of a Fabric runtime (fabric/<variant>), applied after Loom.
+// Shared setup of a Fabric runtime (fabric/<era>), applied after Loom.
 //
-// A variant compiles the shared Fabric sources (fabric/src/main/java) plus its own
-// src/main/java (FabricCompat, era-specific resources) against one Minecraft version, and is
-// nested into the universal jar as META-INF/jars/rconclient-<variant>.jar. It does not
-// contain common: that lives in the root jar, which shares a class loader with nested mods.
+// It compiles the shared client code, that of its era, and the Fabric bindings against the oldest
+// Minecraft version of the era, and is nested into the universal jar as
+// META-INF/jars/backchannel-<era>.jar. It does not contain common: that lives in the root jar,
+// which shares a class loader with nested mods.
 
 repositories {
     mavenCentral()
     maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeGroup 'com.terraformersmc' }
+    }
 }
 
 dependencies {
@@ -17,11 +21,13 @@ dependencies {
 
 sourceSets {
     main {
+        java.srcDir(rootProject.file('client/src/main/java'))
+        java.srcDir(rootProject.file("client/${project.name}/src/main/java"))
         java.srcDir(rootProject.file('fabric/src/main/java'))
     }
 }
 
-def modVersion = rconClientVersion
+def modVersion = modVersion
 tasks.named('processResources') {
     inputs.property('version', modVersion)
     filesMatching('fabric.mod.json') { expand(version: modVersion) }
@@ -41,5 +47,5 @@ artifacts {
 }
 
 base {
-    archivesName = "rconclient-${project.name}"
+    archivesName = "backchannel-${project.name}"
 }

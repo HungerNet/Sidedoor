@@ -1,0 +1,27 @@
+plugins {
+    id 'java'
+}
+
+// The part of the NeoForge mod that is the same on every Minecraft version: neoforge.mods.toml,
+// the @Mod class and the choice of the client build. Uses only the mod loader, not Minecraft.
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.neoforged.net/releases/' }
+    maven { url = 'https://libraries.minecraft.net/' }
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+dependencies {
+    compileOnly('net.neoforged.fancymodloader:loader:10.0.36') { transitive = false }
+    compileOnly('net.neoforged:mergetool:2.0.7:api') { transitive = false }
+    compileOnly('net.neoforged:bus:8.0.5') { transitive = false }
+    compileOnly('net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7') { transitive = false }
+    compileOnly 'org.ow2.asm:asm-tree:9.9'
+}
+
+def properties = [version: modVersion, minecraft: neoForgeMinecraftRange]
+tasks.named('processResources') {
+    inputs.properties(properties)
+    filesMatching('META-INF/neoforge.mods.toml') { expand(properties) }
+}

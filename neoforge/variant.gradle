@@ -1,0 +1,44 @@
+// Shared setup of a NeoForge client build (neoforge/<era>), applied after ModDevGradle.
+//
+// It compiles the same sources as fabric/<era>, with the NeoForge bindings instead of Fabric's.
+// All eras end up in one jar and one class loader, so each gets its own package first:
+//   com.ifamishedx.backchannel.client       -> com.ifamishedx.backchannel.neoforge.<era>.client
+//   com.ifamishedx.backchannel.neoforge.era -> com.ifamishedx.backchannel.neoforge.<era>
+
+repositories {
+    mavenCentral()
+}
+
+def era = project.name
+def relocateSources = tasks.register('relocateSources', Sync) {
+    description = "Copies the sources into the package of ${era}."
+    from(rootProject.file('client/src/main/java'))
+    from(rootProject.file("client/${era}/src/main/java"))
+    from(rootProject.file('neoforge/src/main/java'))
+    from('src/main/java')
+    into(layout.buildDirectory.dir('relocated-sources'))
+    includeEmptyDirs = false
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    filteringCharset = 'UTF-8'
+    inputs.property('era', era)
+    def target = era
+    eachFile { file ->
+        file.path = file.path
+                .replace('com/ifamishedx/backchannel/client/', "com/ifamishedx/backchannel/neoforge/${target}/client/")
+                .replace('com/ifamishedx/backchannel/neoforge/era/', "com/ifamishedx/backchannel/neoforge/${target}/")
+    }
+    filter { String line ->
+        line.replace('com.ifamishedx.backchannel.client', "com.ifamishedx.backchannel.neoforge.${target}.client")
+                .replace('com.ifamishedx.backchannel.neoforge.era', "com.ifamishedx.backchannel.neoforge.${target}")
+    }
+}
+
+sourceSets {
+    main {
+        java.srcDirs = [relocateSources]
+    }
+}
+
+dependencies {
+    compileOnly project(':common')
+}

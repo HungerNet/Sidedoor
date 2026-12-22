@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.ifamishedx.backchannel.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CommandHistoryMixin",
+    "CommandSuggestionsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

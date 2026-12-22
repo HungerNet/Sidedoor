@@ -1,7 +1,7 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped; "-alpha."/"-beta." are pre-releases.
 run: true
-version: "2.0.0-beta.1"
+version: "2.0-beta.1"
 description: |
-  One universal jar for Fabric clients and for Paper, Purpur and Folia servers, on Minecraft
-  1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1. See CHANGELOG.md.
+  One universal jar for Fabric and NeoForge clients on Minecraft 1.21.11, 26.1.2, 26.2, 26.3,
+  26.4 and 26.4.1. See CHANGELOG.md.

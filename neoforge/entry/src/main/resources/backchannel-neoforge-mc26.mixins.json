@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.ifamishedx.backchannel.neoforge.mc26.client.mixin",
+  "plugin": "com.ifamishedx.backchannel.neoforge.EraMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

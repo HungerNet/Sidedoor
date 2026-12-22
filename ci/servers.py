@@ -1,4 +1,4 @@
-"""Download and run real Minecraft servers; shared by boot_test.py and client_test.py.
+"""Download and run real Minecraft servers; used by client_test.py.
 
 Standard library only. Downloads are kept in ``.test-cache/``.
 """
@@ -14,12 +14,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-USER_AGENT = "RCON-Client-CI/1.0 (+https://github.com/iFamished/RCON-Client)"
+USER_AGENT = "Backchannel-CI/1.0 (+https://github.com/iFamished/RCON-Client)"
 CACHE = Path(".test-cache")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
-# Characters that version 1.0.0 could not take, on purpose.
+# Characters that RCON Client 1.0.0 could not take, on purpose.
 RCON_PASSWORD = "ci p@ss!#w0rd"
+
+HUNGERBRIDGE = "5-alpha.4"
 
 
 def getJson(url: str):
@@ -45,16 +47,11 @@ def versionJson(minecraft: str) -> dict:
 
 
 def serverJar(platform: str, minecraft: str) -> Path:
-    if platform in ("paper", "folia"):
-        build = getJson(f"https://fill.papermc.io/v3/projects/{platform}/versions/{minecraft}/builds/latest")
+    if platform == "paper":
+        build = getJson(f"https://fill.papermc.io/v3/projects/paper/versions/{minecraft}/builds/latest")
         url, name = build["downloads"]["server:default"]["url"], build["downloads"]["server:default"]["name"]
-    elif platform == "purpur":
-        build = getJson(f"https://api.purpurmc.org/v2/purpur/{minecraft}")["builds"]["latest"]
-        url, name = f"https://api.purpurmc.org/v2/purpur/{minecraft}/{build}/download", f"purpur-{minecraft}-{build}.jar"
-    elif platform == "vanilla":
-        url, name = versionJson(minecraft)["downloads"]["server"]["url"], f"vanilla-{minecraft}.jar"
     else:
-        raise SystemExit(f"unknown server {platform}")
+        url, name = versionJson(minecraft)["downloads"]["server"]["url"], f"vanilla-{minecraft}.jar"
     return download(url, CACHE / "servers" / name)
 
 
@@ -104,10 +101,10 @@ class Process:
 
 
 class Server(Process):
-    """A server on localhost with RCON enabled, in a fresh directory."""
+    """A server on localhost with RCON, in a fresh directory. ``paper`` also runs HungerBridge."""
 
-    def __init__(self, platform: str, minecraft: str, java: str, workdir: Path, port: int, plugin: Path = None):
-        self.port, self.rcon_port = port, port + 1
+    def __init__(self, platform: str, minecraft: str, java: str, workdir: Path, port: int):
+        self.port, self.rcon_port, self.bridge_port = port, port + 1, port + 2
         shutil.rmtree(workdir, ignore_errors=True)
         workdir.mkdir(parents=True)
         (workdir / "eula.txt").write_text("eula=true\n")
@@ -116,13 +113,25 @@ class Server(Process):
             f"server-port={self.port}\nenable-rcon=true\nrcon.port={self.rcon_port}\nrcon.password={RCON_PASSWORD}\n"
             "level-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\nspawn-protection=0\n"
             "view-distance=4\nsimulation-distance=4\nenable-command-block=true\ngamemode=creative\ndifficulty=peaceful\n")
-        if plugin:
-            (workdir / "plugins").mkdir()
+        if platform == "paper":
+            plugin = download(f"https://github.com/HungerNet/HungerBridge/releases/download/v{HUNGERBRIDGE}/HungerBridge-{HUNGERBRIDGE}.jar",
+                              CACHE / "mods" / f"HungerBridge-{HUNGERBRIDGE}.jar")
+            (workdir / "plugins" / "HungerBridge").mkdir(parents=True)
             shutil.copy(plugin, workdir / "plugins" / plugin.name)
+            (workdir / "plugins" / "HungerBridge" / "policies.yaml").write_text(
+                'policies:\n  - id: console\n    default-expiry: 0\n    permissions: ["server.run", "server.stream", "players.list"]\n')
+            (workdir / "plugins" / "HungerBridge" / "config.yaml").write_text(f"port: {self.bridge_port}\nbind-address: 127.0.0.1\n")
         jar = serverJar(platform, minecraft).resolve()
-        super().__init__([java, "-Xmx2G", "-jar", str(jar), "nogui"], workdir, workdir / "console.log")
+        super().__init__([java, "-Xmx1536M", "-jar", str(jar), "nogui"], workdir, workdir / "console.log")
         self.waitFor(r"RCON running on", 300)
         self.waitFor(r"Done \(", 300)
+
+    def pickupLink(self) -> str:
+        """Creates a HungerBridge token and returns the link a player would paste."""
+        mark = self.mark()
+        self.send("hb token create ci console")
+        path = re.search(r"/pickup/\S+\?passkey=\w+", self.waitFor(r"/pickup/\S+\?passkey=\w+", 20, mark)).group(0)
+        return f"http://127.0.0.1:{self.bridge_port}{path}"
 
     def send(self, command: str) -> None:
         self.process.stdin.write(command + "\n")

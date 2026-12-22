@@ -1,53 +1,108 @@
-# RCON Client
+# Backchannel
 
-Send RCON commands to a Minecraft server from chat. Works as a client-side **Fabric** mod, or as
-a **Paper / Purpur / Folia** plugin that gives operators the same commands without a mod.
+Use a Minecraft server's console from chat. A client-side mod for **Fabric** and **NeoForge** that
+connects over **RCON** or [**HungerBridge**](https://github.com/HungerNet/HungerBridge).
+Formerly *RCON Client*.
 
-## Supported platforms
+* **Console mode**: chat runs as console commands, with an on-screen indicator so you never mix it up
+* **Tab completion** for the server's own commands, including those of its mods and plugins
+* **Saved servers**: switch between them with one command or in the settings screen
+* **Live console** in chat (HungerBridge)
 
-| Minecraft | Fabric client | Paper / Purpur | Folia | Java |
-|---|---|---|---|---|
-| 1.21.11 | ✅ | ✅ | ✅ | 21+ |
-| 26.1.2, 26.2, 26.3 | ✅ | ✅ | ✅ | 25+ |
-| 26.4, 26.4.1 | ✅ | ✅ | ⏳ | 25+ |
+## Supported versions
 
-**One jar for everything**: put the same `RCON-Client-<version>.jar` into `mods/` (Fabric client,
-with [Fabric API](https://modrinth.com/mod/fabric-api) and Fabric Loader 0.19.2+) or into
-`plugins/` (server). ⏳ = Folia has not published that version yet. Forge and NeoForge are not
-supported.
+| Minecraft | Fabric | NeoForge | Java |
+|---|---|---|---|
+| 1.21.11 | ✅ | ✅ | 21+ |
+| 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | ✅ | ✅ | 25+ |
 
-You need it in one place only. If both are installed, the mod's commands win on your client.
+**One jar for everything**: put the same `Backchannel-<version>.jar` into `mods/`.
+
+* Fabric: needs [Fabric API](https://modrinth.com/mod/fabric-api) and Fabric Loader 0.19.2 or
+  newer. With [Mod Menu](https://modrinth.com/mod/modmenu) you get a settings button in the mod list.
+* NeoForge: needs nothing else. The settings are behind *Config* in the mod list.
+
+The Minecraft server needs no mod: RCON is part of Minecraft, and HungerBridge is a server plugin
+or mod of its own.
+
+## Adding a server
+
+In the settings screen (mod list, or `/rcon config`), or with a command:
+
+**RCON.** Set `enable-rcon=true` and `rcon.password` in `server.properties`, then:
+
+```
+/rcon add survival rcon example.com 25575 my password
+```
+
+**HungerBridge** (5.x). The policies it comes with do not allow running commands, so add one to
+its `policies.yaml` and restart the server:
+
+```yaml
+  - id: console
+    default-expiry: 0
+    permissions: ["server.run", "server.stream", "players.list"]
+```
+
+`server.run` is for commands, `server.stream` for the live console and `players.list` for
+completing player names. Then create a token in the *server's* console:
+
+```
+hb token create my-name console
+```
+
+It prints a pickup path that works once, for five minutes. Put the server's address in front of it:
+
+```
+/rcon add survival hungerbridge http://example.com:1913/pickup/...?passkey=...
+```
+
+By default HungerBridge accepts connections only from its own machine. To reach it from elsewhere,
+change `bind-address` in its `config.yaml` and the `ips` list in its `security.yaml`.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `/rcon` | Help, connection status and current chat mode |
-| `/rcon parameter <host> <port> <password>` | Save the RCON server and connect. The password is the rest of the line and may contain spaces and symbols |
-| `/rc <command>` | Run one RCON command |
-| `/rc` | RCON mode: everything you type in chat runs as an RCON command |
-| `/ac <message>` | Send one normal chat message, also while in RCON mode |
+| `/rc` | Console mode: everything you type in chat runs as a console command |
+| `/rc <command>` | Run one console command |
 | `/ac` | Back to normal chat |
+| `/ac <message>` | Send one normal chat message, also while in console mode |
+| `/rcon` | Help, connection status and current mode |
+| `/rcon list` | Saved servers |
+| `/rcon use <name>` | Switch to a saved server |
+| `/rcon add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
+| `/rcon add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
+| `/rcon remove <name>` | Forget a saved server |
+| `/rcon console` | Live console on or off (HungerBridge only) |
+| `/rcon config` | Open the settings |
 
-The connection is restored automatically when the server restarts. A command that failed midway
-is never repeated on its own, because it may already have run.
+`/rcon parameter <host> <port> <password>` from RCON Client still works; it saves the server as
+`default`.
 
-### On a server (Paper / Purpur / Folia)
+**Good to know**
 
-* Set the RCON server from the **console**: `rcon parameter <host> <port> <password>`. Players
-  cannot, because the server logs every command they enter, including the password.
-* All players share that one connection. Everyone with the permission `rconclient.use` (default:
-  operators) can run **any** command on the RCON server. Who ran what is written to the log.
-* RCON mode is per player and ends when they leave.
+* The connection is restored automatically when the server restarts. A command that failed midway
+  is never repeated on its own, because it may already have run.
+* Commands run without asking for confirmation, also dangerous ones such as `stop`.
+* Tab completion asks the server's `help` command. It knows every command and its options, but
+  not every value: it proposes player names, game modes, and item, block, entity and effect IDs.
+* The live console shows at most 20 lines per second and says how many it skipped.
 
 ## Security
 
-* RCON is **not encrypted**. Over the internet, use it through a VPN or an SSH tunnel.
-* The password is saved in `config/rconclient.properties` (mod) or
-  `plugins/RCONClient/rconclient.properties` (plugin). It is obfuscated, not encrypted: anyone who
-  can read the file can recover it. Do not share the file.
-* The mod keeps `/rcon parameter` out of Minecraft's `command_history.txt`. Version 1.0.0 did
-  not: delete old entries from that file.
+* RCON and HungerBridge's HTTP are **not encrypted**. HungerBridge never sends its secret except
+  in the pickup answer, but commands and output are readable on the way. Over the internet, use a
+  VPN, an SSH tunnel, or (HungerBridge) an HTTPS proxy.
+* Passwords and tokens are saved in `config/backchannel.json`. They are obfuscated, not encrypted:
+  anyone who can read the file can recover them. Do not share the file.
+* The mod keeps commands with a password or token out of Minecraft's `command_history.txt`. RCON
+  Client 1.0.0 did not: delete old `/rcon parameter` lines from that file.
+
+## Coming from RCON Client
+
+Remove the old jar. The server saved in `config/rconclient.properties` is imported as `default`;
+the old file is left as it is and no longer used, so you can delete it.
 
 ## Building
 

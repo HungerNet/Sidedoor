@@ -1,21 +1,27 @@
 {
   "schemaVersion": 1,
-  "id": "rconclient",
+  "id": "backchannel",
   "version": "${version}",
-  "name": "RCON Client",
-  "description": "Send RCON commands to a server from Minecraft chat.",
+  "name": "Backchannel",
+  "description": "Use a server's console from Minecraft chat, over RCON or HungerBridge.",
   "authors": ["iFamished"],
   "contact": {
     "sources": "https://github.com/iFamished/RCON-Client"
   },
   "license": "MIT",
   "environment": "client",
+  "entrypoints": {
+    "modmenu": ["com.ifamishedx.backchannel.fabric.ModMenuIntegration"]
+  },
   "jars": ${jars},
   "depends": {
     "fabricloader": ">=0.19.2",
     "minecraft": ${minecraft},
     "java": ">=21",
     "fabric-api": "*",
-    "rconclient_runtime": "*"
+    "backchannel_runtime": "*"
+  },
+  "breaks": {
+    "rconclient": "*"
   }
 }
