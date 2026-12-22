@@ -97,6 +97,8 @@ if (findProject(':fabric') != null) {
             attributes('Implementation-Title': 'Backchannel', 'Implementation-Version': declaredVersion)
         }
 
+        from(layout.projectDirectory.file('LICENSE')) { rename { 'LICENSE_backchannel' } }
+
         // zipTree() hides the build dependency on the jars; declaring the configuration as an
         // input restores it (and makes the task re-run when they change).
         def classJars = configurations.universalClasses

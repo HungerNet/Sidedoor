@@ -107,3 +107,7 @@ the old file is left as it is and no longer used, so you can delete it.
 ## Building
 
 See [BUILDING.md](BUILDING.md).
+
+## License
+
+[GPL-3.0](LICENSE) (`GPL-3.0-only`).

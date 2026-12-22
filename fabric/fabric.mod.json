@@ -8,7 +8,7 @@
   "contact": {
     "sources": "https://github.com/iFamished/RCON-Client"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "environment": "client",
   "entrypoints": {
     "modmenu": ["com.ifamishedx.backchannel.fabric.ModMenuIntegration"]

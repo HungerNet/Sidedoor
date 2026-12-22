@@ -14,6 +14,7 @@ RCON Client is now **Backchannel**. One universal jar for Fabric and NeoForge cl
 * An on-screen indicator while chat goes to the console. It can be turned off.
 * Settings screen: Mod Menu (Fabric), the mod list (NeoForge) or `/rcon config`.
 * Joining a server while still in console mode shows a reminder.
+* The license is GPL-3.0. The mod said MIT before, but had no license text.
 
 ### Fixed
 * `/ac <message>` in console mode ran the message as a command instead of sending it to chat.

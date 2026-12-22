@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Backchannel runtime (Minecraft 26.4.x)",
   "description": "Nested in Backchannel; Fabric Loader loads it only on Minecraft 26.4.x.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "provides": [
     "backchannel_runtime"
   ],
