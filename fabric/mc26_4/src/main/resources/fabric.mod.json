@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "id": "backchannel_mc26_4",
+  "id": "sidedoor_mc26_4",
   "version": "${version}",
-  "name": "Backchannel runtime (Minecraft 26.4.x)",
-  "description": "Nested in Backchannel; Fabric Loader loads it only on Minecraft 26.4.x.",
+  "name": "Sidedoor runtime (Minecraft 26.4.x)",
+  "description": "Nested in Sidedoor; Fabric Loader loads it only on Minecraft 26.4.x.",
   "license": "GPL-3.0-only",
   "provides": [
-    "backchannel_runtime"
+    "sidedoor_runtime"
   ],
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.ifamishedx.backchannel.fabric.BackchannelFabric"
+      "com.ifamishedx.sidedoor.fabric.SidedoorFabric"
     ]
   },
   "mixins": [
-    "backchannel-mc26_4.mixins.json"
+    "sidedoor-mc26_4.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.19.2",
@@ -28,7 +28,7 @@
       "badges": [
         "library"
       ],
-      "parent": "backchannel"
+      "parent": "sidedoor"
     }
   }
 }

@@ -44,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: universal-jar
-          path: build/libs/Backchannel-*.jar
+          path: build/libs/Sidedoor-*.jar
           if-no-files-found: error
 
   client:
@@ -84,7 +84,7 @@ jobs:
           JAVA="$JAVA_HOME_25_X64/bin/java"
           if [ "${{ matrix.minecraft }}" = "1.21.11" ]; then JAVA="$JAVA_HOME_21_X64/bin/java"; fi
           xvfb-run -a -s "-screen 0 1280x720x24" python3 ci/client_test.py --loader ${{ matrix.loader }} \
-            --server ${{ matrix.server }} --minecraft ${{ matrix.minecraft }} --jar jar/Backchannel-*.jar --java "$JAVA"
+            --server ${{ matrix.server }} --minecraft ${{ matrix.minecraft }} --jar jar/Sidedoor-*.jar --java "$JAVA"
 
       - name: Logs and screenshots
         if: always()
@@ -126,8 +126,8 @@ jobs:
               raise SystemExit(print(f"{version} is not marked for release"))
           if subprocess.run(["gh", "release", "view", tag], capture_output=True).returncode == 0:
               raise SystemExit(print(f"{tag} is already released"))
-          command = ["gh", "release", "create", tag, f"jar/Backchannel-{version}.jar", "--target", "main",
-                     "--title", f"Backchannel {version}", "--notes", data.get("description", "")]
+          command = ["gh", "release", "create", tag, f"jar/Sidedoor-{version}.jar", "--target", "main",
+                     "--title", f"Sidedoor {version}", "--notes", data.get("description", "")]
           if "-alpha." in version or "-beta." in version:
               command.append("--prerelease")
           subprocess.run(command, check=True)

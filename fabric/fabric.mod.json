@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "backchannel",
+  "id": "sidedoor",
   "version": "${version}",
-  "name": "Backchannel",
+  "name": "Sidedoor",
   "description": "Use a server's console from Minecraft chat, over RCON or HungerBridge.",
   "authors": ["iFamished"],
   "contact": {
@@ -11,7 +11,7 @@
   "license": "GPL-3.0-only",
   "environment": "client",
   "entrypoints": {
-    "modmenu": ["com.ifamishedx.backchannel.fabric.ModMenuIntegration"]
+    "modmenu": ["com.ifamishedx.sidedoor.fabric.ModMenuIntegration"]
   },
   "jars": ${jars},
   "depends": {
@@ -19,7 +19,7 @@
     "minecraft": ${minecraft},
     "java": ">=21",
     "fabric-api": "*",
-    "backchannel_runtime": "*"
+    "sidedoor_runtime": "*"
   },
   "breaks": {
     "rconclient": "*"

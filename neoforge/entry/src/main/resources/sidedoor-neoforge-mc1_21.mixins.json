@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.ifamishedx.sidedoor.neoforge.mc1_21.client.mixin",
+  "plugin": "com.ifamishedx.sidedoor.neoforge.EraMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

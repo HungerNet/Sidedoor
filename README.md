@@ -1,4 +1,4 @@
-# Backchannel
+# Sidedoor
 
 Use a Minecraft server's console from chat. A client-side mod for **Fabric** and **NeoForge** that
 connects over **RCON** or [**HungerBridge**](https://github.com/HungerNet/HungerBridge).
@@ -16,7 +16,7 @@ Formerly *RCON Client*.
 | 1.21.11 | ✅ | ✅ | 21+ |
 | 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | ✅ | ✅ | 25+ |
 
-**One jar for everything**: put the same `Backchannel-<version>.jar` into `mods/`.
+**One jar for everything**: put the same `Sidedoor-<version>.jar` into `mods/`.
 
 * Fabric: needs [Fabric API](https://modrinth.com/mod/fabric-api) and Fabric Loader 0.19.2 or
   newer. With [Mod Menu](https://modrinth.com/mod/modmenu) you get a settings button in the mod list.
@@ -94,7 +94,7 @@ change `bind-address` in its `config.yaml` and the `ips` list in its `security.y
 * RCON and HungerBridge's HTTP are **not encrypted**. HungerBridge never sends its secret except
   in the pickup answer, but commands and output are readable on the way. Over the internet, use a
   VPN, an SSH tunnel, or (HungerBridge) an HTTPS proxy.
-* Passwords and tokens are saved in `config/backchannel.json`. They are obfuscated, not encrypted:
+* Passwords and tokens are saved in `config/sidedoor.json`. They are obfuscated, not encrypted:
   anyone who can read the file can recover them. Do not share the file.
 * The mod keeps commands with a password or token out of Minecraft's `command_history.txt`. RCON
   Client 1.0.0 did not: delete old `/rcon parameter` lines from that file.

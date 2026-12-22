@@ -2,7 +2,7 @@
 //
 // It compiles the shared client code, that of its era, and the Fabric bindings against the oldest
 // Minecraft version of the era, and is nested into the universal jar as
-// META-INF/jars/backchannel-<era>.jar. It does not contain common: that lives in the root jar,
+// META-INF/jars/sidedoor-<era>.jar. It does not contain common: that lives in the root jar,
 // which shares a class loader with nested mods.
 
 repositories {
@@ -47,5 +47,5 @@ artifacts {
 }
 
 base {
-    archivesName = "backchannel-${project.name}"
+    archivesName = "sidedoor-${project.name}"
 }

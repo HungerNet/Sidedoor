@@ -1,7 +1,7 @@
-"""Join a real server with a real Minecraft client and use Backchannel from chat, by keyboard.
+"""Join a real server with a real Minecraft client and use Sidedoor from chat, by keyboard.
 
     xvfb-run -a -s "-screen 0 1280x720x24" python ci/client_test.py --loader fabric --minecraft 26.3 \\
-        --jar build/libs/Backchannel-<version>.jar --java /path/to/jdk25/bin/java
+        --jar build/libs/Sidedoor-<version>.jar --java /path/to/jdk25/bin/java
 
 ``--loader fabric|neoforge`` is what the client runs the jar with. ``--server vanilla`` tests RCON
 against an unmodified server, ``--server paper`` also tests HungerBridge, which runs there as a
@@ -210,7 +210,7 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     client.complete("/rc whitelist rel", "whitelist reload")
     check(client.indicator() != GREEN, "no indicator in normal mode")
 
-    client.chat("/rc", rf"\[Backchannel\] Chat now goes to the console of {name}")
+    client.chat("/rc", rf"\[Sidedoor\] Chat now goes to the console of {name}")
     check(client.indicator() == GREEN, "the indicator shows console mode")
     start = server.mark()
     client.chat(f"say bridge-{marker}", rf"\[{name}\] > say bridge-{marker}")
@@ -223,7 +223,7 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     server.waitFor(rf"{said}list {marker}", 15, start)
     check(not any(f"] > list {marker}" in line for line in client.lines), "console mode: /ac <message> is sent as chat, not to the console")
 
-    client.chat("/ac", r"\[Backchannel\] Chat is back to normal")
+    client.chat("/ac", r"\[Sidedoor\] Chat is back to normal")
     client.type(f"plain-{marker}")
     server.waitFor(rf"{said}plain-{marker}", 15, start)
     leaked = [line for line in server.since(start) if re.search(rf"{said}(say|gamemode|execute) ", line)]
@@ -232,7 +232,7 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
 
 def hungerBridgeTest(client: Client, server: Server) -> None:
     link = server.pickupLink()
-    client.chat(f"/rcon add bridge hungerbridge {link}", r"\[Backchannel\] Connected to bridge")
+    client.chat(f"/rcon add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
     check(True, "HungerBridge: a pickup link adds the server")
     consoleModeTest(client, server, "bridge", r"\[(Not Secure\] \[)?\S+\]")
 
@@ -242,7 +242,7 @@ def hungerBridgeTest(client: Client, server: Server) -> None:
     server.send(f"say live-{marker}")
     client.waitFor(rf"\[CHAT\] \[bridge\] \[.*live-{marker}", 15, mark)
     check(True, "the live console appears in chat")
-    client.chat("/rcon console", r"\[Backchannel\] Live console off")
+    client.chat("/rcon console", r"\[Sidedoor\] Live console off")
 
     history = (client.workdir / "command_history.txt").read_text()
     check("/rc list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
@@ -250,17 +250,17 @@ def hungerBridgeTest(client: Client, server: Server) -> None:
 
 def test(client: Client, server: Server, hunger_bridge: bool) -> None:
     client.chat("/rcon", r"Status: No server selected")
-    client.chat(f"/rcon add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Backchannel\] Connected to survival")
+    client.chat(f"/rcon add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
     check(True, "RCON: connects with a password containing spaces and symbols")
     consoleModeTest(client, server, "survival", r"\[Rcon\]")
     history = (client.workdir / "command_history.txt").read_text()
     check("/rc list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
     if hunger_bridge:
         hungerBridgeTest(client, server)
-        client.chat("/rcon use survival", r"\[Backchannel\] Connected to survival")
+        client.chat("/rcon use survival", r"\[Sidedoor\] Connected to survival")
         client.chat("/rc seed", r"\[survival\] Seed: ")
         check(True, "/rcon use switches between saved servers")
-    config = (client.workdir / "config" / "backchannel.json").read_text()
+    config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
 
     client.type("/rcon config")

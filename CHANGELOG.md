@@ -2,7 +2,7 @@
 
 ## 2.0-beta.1
 
-RCON Client is now **Backchannel**. One universal jar for Fabric and NeoForge clients on Minecraft
+RCON Client is now **Sidedoor**. One universal jar for Fabric and NeoForge clients on Minecraft
 1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 
 ### New
@@ -32,7 +32,7 @@ RCON Client is now **Backchannel**. One universal jar for Fabric and NeoForge cl
 * Commands too long for RCON made the server drop the connection. They are now refused.
 
 ### Changed
-* The mod ID is `backchannel` and the config `config/backchannel.json`. The server saved by RCON
+* The mod ID is `sidedoor` and the config `config/sidedoor.json`. The server saved by RCON
   Client is imported as `default`; `/rcon parameter` still works.
 * The config file is readable only by its owner (where the file system supports it) and is written
   atomically.

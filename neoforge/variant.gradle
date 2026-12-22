@@ -2,8 +2,8 @@
 //
 // It compiles the same sources as fabric/<era>, with the NeoForge bindings instead of Fabric's.
 // All eras end up in one jar and one class loader, so each gets its own package first:
-//   com.ifamishedx.backchannel.client       -> com.ifamishedx.backchannel.neoforge.<era>.client
-//   com.ifamishedx.backchannel.neoforge.era -> com.ifamishedx.backchannel.neoforge.<era>
+//   com.ifamishedx.sidedoor.client       -> com.ifamishedx.sidedoor.neoforge.<era>.client
+//   com.ifamishedx.sidedoor.neoforge.era -> com.ifamishedx.sidedoor.neoforge.<era>
 
 repositories {
     mavenCentral()
@@ -24,12 +24,12 @@ def relocateSources = tasks.register('relocateSources', Sync) {
     def target = era
     eachFile { file ->
         file.path = file.path
-                .replace('com/ifamishedx/backchannel/client/', "com/ifamishedx/backchannel/neoforge/${target}/client/")
-                .replace('com/ifamishedx/backchannel/neoforge/era/', "com/ifamishedx/backchannel/neoforge/${target}/")
+                .replace('com/ifamishedx/sidedoor/client/', "com/ifamishedx/sidedoor/neoforge/${target}/client/")
+                .replace('com/ifamishedx/sidedoor/neoforge/era/', "com/ifamishedx/sidedoor/neoforge/${target}/")
     }
     filter { String line ->
-        line.replace('com.ifamishedx.backchannel.client', "com.ifamishedx.backchannel.neoforge.${target}.client")
-                .replace('com.ifamishedx.backchannel.neoforge.era', "com.ifamishedx.backchannel.neoforge.${target}")
+        line.replace('com.ifamishedx.sidedoor.client', "com.ifamishedx.sidedoor.neoforge.${target}.client")
+                .replace('com.ifamishedx.sidedoor.neoforge.era', "com.ifamishedx.sidedoor.neoforge.${target}")
     }
 }
 

@@ -47,12 +47,12 @@ subprojects {
 // ---------------------------------------------------------------------------------------------
 // The universal jar: one file for Fabric and NeoForge on every supported Minecraft version.
 //
-//   com/ifamishedx/backchannel/common/       core, used by both loaders
+//   com/ifamishedx/sidedoor/common/       core, used by both loaders
 //   fabric.mod.json                          root Fabric mod: no code of its own
-//   META-INF/jars/backchannel-<era>.jar      one Fabric runtime per era; Fabric Loader loads the one
+//   META-INF/jars/sidedoor-<era>.jar      one Fabric runtime per era; Fabric Loader loads the one
 //                                            whose "minecraft" dependency matches the game
 //   META-INF/neoforge.mods.toml              the NeoForge mod
-//   com/ifamishedx/backchannel/neoforge/     its entry point and, one package per era, its client
+//   com/ifamishedx/sidedoor/neoforge/     its entry point and, one package per era, its client
 //
 // Neither loader looks at the files of the other.
 // ---------------------------------------------------------------------------------------------
@@ -79,7 +79,7 @@ if (findProject(':fabric') != null) {
 
     // Root fabric.mod.json: the nested jar list and the supported Minecraft ranges are taken
     // from the runtimes, so adding an era needs no edit here.
-    def nestedJars = fabricRuntimeProjects.collect { [file: "META-INF/jars/backchannel-${it.name}.jar".toString()] }
+    def nestedJars = fabricRuntimeProjects.collect { [file: "META-INF/jars/sidedoor-${it.name}.jar".toString()] }
     def minecraftRanges = fabricRuntimeProjects.collect {
         def range = new JsonSlurper().parse(it.file('src/main/resources/fabric.mod.json')).depends.minecraft
         range instanceof List ? range : [range]
@@ -88,16 +88,16 @@ if (findProject(':fabric') != null) {
     def universalJar = tasks.register('universalJar', Jar) {
         group = 'build'
         description = 'Assembles the universal jar (Fabric and NeoForge).'
-        archiveBaseName = 'Backchannel'
+        archiveBaseName = 'Sidedoor'
         archiveVersion = declaredVersion
         destinationDirectory = layout.buildDirectory.dir('libs')
         duplicatesStrategy = DuplicatesStrategy.FAIL
 
         manifest {
-            attributes('Implementation-Title': 'Backchannel', 'Implementation-Version': declaredVersion)
+            attributes('Implementation-Title': 'Sidedoor', 'Implementation-Version': declaredVersion)
         }
 
-        from(layout.projectDirectory.file('LICENSE')) { rename { 'LICENSE_backchannel' } }
+        from(layout.projectDirectory.file('LICENSE')) { rename { 'LICENSE_sidedoor' } }
 
         // zipTree() hides the build dependency on the jars; declaring the configuration as an
         // input restores it (and makes the task re-run when they change).
@@ -118,7 +118,7 @@ if (findProject(':fabric') != null) {
 
         into('META-INF/jars') {
             from(configurations.fabricRuntimes)
-            rename { String name -> name.replaceFirst(/^(backchannel-mc[0-9_]+).*\.jar$/, '$1.jar') }
+            rename { String name -> name.replaceFirst(/^(sidedoor-mc[0-9_]+).*\.jar$/, '$1.jar') }
         }
     }
 

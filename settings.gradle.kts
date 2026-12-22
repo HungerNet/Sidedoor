@@ -13,9 +13,9 @@ pluginManagement {
     }
 }
 
-rootProject.name = "Backchannel"
+rootProject.name = "Sidedoor"
 
-// Backchannel ships ONE jar (see build.gradle, task universalJar). Its parts:
+// Sidedoor ships ONE jar (see build.gradle, task universalJar). Its parts:
 //   common          loader- and Minecraft-independent core: connections, servers, completion
 //   client/         sources only: the client code every build below shares, and that of each era
 //   fabric:<era>    Fabric runtime; nested jar, Fabric Loader picks the one matching the game

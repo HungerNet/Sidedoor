@@ -4,22 +4,22 @@ license = "GPL-3.0-only"
 issueTrackerURL = "https://github.com/iFamished/RCON-Client/issues"
 
 [[mods]]
-modId = "backchannel"
+modId = "sidedoor"
 version = "${version}"
-displayName = "Backchannel"
+displayName = "Sidedoor"
 authors = "iFamished"
 displayURL = "https://github.com/iFamished/RCON-Client"
 description = "Use a server's console from Minecraft chat, over RCON or HungerBridge."
 
 # One per client build in this jar; EraMixinPlugin empties those of other Minecraft versions.
 [[mixins]]
-config = "backchannel-neoforge-mc1_21.mixins.json"
+config = "sidedoor-neoforge-mc1_21.mixins.json"
 [[mixins]]
-config = "backchannel-neoforge-mc26.mixins.json"
+config = "sidedoor-neoforge-mc26.mixins.json"
 [[mixins]]
-config = "backchannel-neoforge-mc26_4.mixins.json"
+config = "sidedoor-neoforge-mc26_4.mixins.json"
 
-[[dependencies.backchannel]]
+[[dependencies.sidedoor]]
 modId = "minecraft"
 type = "required"
 versionRange = "${minecraft}"
