@@ -1,6 +1,6 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped; "-alpha."/"-beta." are pre-releases.
-run: false
+run: true
 version: "2.0-beta.2"
 description: |
   Fixes a crash in tab completion; please update from 2.0-beta.1.
