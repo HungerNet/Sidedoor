@@ -14,7 +14,6 @@ Formerly *RCON Client*.
 ## Installing
 
 1. Download `Sidedoor-<version>.jar` from the [releases](https://github.com/HungerNet/Sidedoor/releases).
-   2.0 is a beta for now, so it is listed as a *pre-release*.
 2. Put it into the `mods/` folder of your **client**. On Fabric, add
    [Fabric API](https://modrinth.com/mod/fabric-api) too.
 3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/rc list`.

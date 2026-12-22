@@ -128,7 +128,5 @@ jobs:
               raise SystemExit(print(f"{tag} is already released"))
           command = ["gh", "release", "create", tag, f"jar/Sidedoor-{version}.jar", "--target", "main",
                      "--title", f"Sidedoor {version}", "--notes", data.get("description", "")]
-          if "-alpha." in version or "-beta." in version:
-              command.append("--prerelease")
           subprocess.run(command, check=True)
           PY

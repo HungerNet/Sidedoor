@@ -1,5 +1,5 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
-# "-dev." versions and versions already released are skipped; "-alpha."/"-beta." are pre-releases.
+# "-dev." versions and versions already released are skipped. Betas are normal releases too.
 run: true
 version: "2.0-beta.2"
 description: |
