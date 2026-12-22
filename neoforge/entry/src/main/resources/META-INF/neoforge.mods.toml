@@ -1,14 +1,14 @@
 modLoader = "javafml"
 loaderVersion = "*"
 license = "GPL-3.0-only"
-issueTrackerURL = "https://github.com/iFamished/RCON-Client/issues"
+issueTrackerURL = "https://github.com/HungerNet/Sidedoor/issues"
 
 [[mods]]
 modId = "sidedoor"
 version = "${version}"
 displayName = "Sidedoor"
 authors = "iFamished"
-displayURL = "https://github.com/iFamished/RCON-Client"
+displayURL = "https://github.com/HungerNet/Sidedoor"
 description = "Use a server's console from Minecraft chat, over RCON or HungerBridge."
 
 # One per client build in this jar; EraMixinPlugin empties those of other Minecraft versions.

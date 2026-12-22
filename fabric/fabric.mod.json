@@ -6,7 +6,8 @@
   "description": "Use a server's console from Minecraft chat, over RCON or HungerBridge.",
   "authors": ["iFamished"],
   "contact": {
-    "sources": "https://github.com/iFamished/RCON-Client"
+    "sources": "https://github.com/HungerNet/Sidedoor",
+    "issues": "https://github.com/HungerNet/Sidedoor/issues"
   },
   "license": "GPL-3.0-only",
   "environment": "client",

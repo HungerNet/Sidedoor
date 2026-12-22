@@ -14,7 +14,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-USER_AGENT = "Sidedoor-CI/1.0 (+https://github.com/iFamished/RCON-Client)"
+USER_AGENT = "Sidedoor-CI/1.0 (+https://github.com/HungerNet/Sidedoor)"
 CACHE = Path(".test-cache")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
