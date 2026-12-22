@@ -84,9 +84,13 @@ public final class Sidedoor {
         return chatMode.isConsole() && !text.isBlank() && !text.startsWith("/");
     }
 
-    /** Proposals for a console command that starts where {@code builder} does. */
+    /**
+     * Proposals for a console command that starts where {@code builder} does. Completes on the game's
+     * own thread: Minecraft shows them right there, and drawing on any other thread crashes it.
+     */
     public CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder) {
-        return service.complete(builder.getRemaining()).thenApply(completion -> suggestions(builder, completion));
+        return service.complete(builder.getRemaining())
+                .thenApplyAsync(completion -> suggestions(builder, completion), Minecraft.getInstance());
     }
 
     private static Suggestions suggestions(SuggestionsBuilder builder, Completion completion) {

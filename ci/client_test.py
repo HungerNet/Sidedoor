@@ -87,6 +87,9 @@ def neoForge(minecraft: str, java: str) -> tuple:
     return root, json.loads(profile.read_text())
 
 
+SHOW_SUGGESTIONS = "net.minecraft.client.gui.components.CommandSuggestions::showSuggestions"
+
+
 class Client(Process):
     """The game client with the mod, joining the local server on start."""
 
@@ -129,6 +132,11 @@ class Client(Process):
         # The UUID an offline-mode server gives this name.
         digest = bytearray(hashlib.md5(f"OfflinePlayer:{PLAYER}".encode()).digest())
         digest[6], digest[8] = digest[6] & 0x0F | 0x30, digest[8] & 0x3F | 0x80
+        # Java 25 can record which thread calls a method; Minecraft 1.21.11 runs on Java 21 in these tests.
+        self.jcmd = Path(java).with_name("jcmd") if minecraft != "1.21.11" else None
+        if self.jcmd:
+            jvm.append("-XX:StartFlightRecording:name=threads,settings=none,+jdk.MethodTrace#enabled=true,"
+                       f"+jdk.MethodTrace#threshold=0ms,+jdk.MethodTrace#filter={SHOW_SUGGESTIONS}")
         command = [java, "-Xmx2G", *jvm, "-cp", os.pathsep.join(str(p.resolve()) for p in classpath.values()), profile["mainClass"], *game,
                    "--username", PLAYER, "--uuid", str(uuid.UUID(bytes=bytes(digest))), "--accessToken", "0",
                    "--version", minecraft, "--gameDir", ".", "--assetsDir", str(assets(version).resolve()),
@@ -182,6 +190,18 @@ class Client(Process):
     def chat(self, text: str, expect: str) -> str:
         """Enters ``text`` and waits for a chat line that matches ``expect``."""
         return self.waitFor(rf"\[CHAT\].*{expect}", 30, self.type(text))
+
+    def checkSuggestionThread(self) -> None:
+        """Suggestions must be shown on the render thread: elsewhere, drawing a new character crashes the game, but not every time."""
+        if not self.jcmd:
+            return
+        recording = (self.workdir / "threads.jfr").resolve()
+        subprocess.run([self.jcmd, str(self.process.pid), "JFR.dump", "name=threads", f"filename={recording}"], check=True, stdout=subprocess.DEVNULL)
+        events = json.loads(subprocess.run([self.jcmd.with_name("jfr"), "print", "--json", "--events", "jdk.MethodTrace", str(recording)],
+                                           check=True, stdout=subprocess.PIPE).stdout)["recording"]["events"]
+        threads = {event["values"]["eventThread"]["javaName"] for event in events}
+        # The render thread is the one the game starts on; the recording knows it by its first name.
+        check(threads == {"main"}, f"suggestions are shown on the render thread only ({len(events)} times, on {sorted(threads)})")
 
     def screenshot(self, name: str) -> Path:
         path = self.workdir / f"{name}.png"
@@ -260,6 +280,7 @@ def test(client: Client, server: Server, hunger_bridge: bool) -> None:
         client.chat("/rcon use survival", r"\[Sidedoor\] Connected to survival")
         client.chat("/rc seed", r"\[survival\] Seed: ")
         check(True, "/rcon use switches between saved servers")
+    client.checkSuggestionThread()
     config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
 

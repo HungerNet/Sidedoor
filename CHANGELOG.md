@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0-beta.2
+
+### Fixed
+* Tab completion could crash the game: suggestions were drawn outside the game's own thread.
+
 ## 2.0-beta.1
 
 RCON Client is now **Sidedoor**. One universal jar for Fabric and NeoForge clients on Minecraft
