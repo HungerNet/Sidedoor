@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "rconclient_mc1_21",
+  "version": "${version}",
+  "name": "RCON Client runtime (Minecraft 1.21.11)",
+  "description": "Nested in RCON Client; Fabric Loader loads it only on Minecraft 1.21.11.",
+  "license": "MIT",
+  "provides": ["rconclient_runtime"],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.ifamishedx.rconclient.fabric.RconClientFabric"
+    ]
+  },
+  "mixins": [
+    "rconclient-mc1_21.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.2",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

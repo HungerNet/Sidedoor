@@ -1,53 +1,147 @@
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.yaml:snakeyaml:2.2'
+    }
+}
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.yaml.snakeyaml.Yaml
+
 plugins {
-    id 'fabric-loom' version '1.13.3'
-    id 'maven-publish'
+    id 'base'
 }
 
-version = project.mod_version
-group = project.maven_group
-
-base {
-    archivesName = project.archives_base_name
+def versionYaml = new Yaml().load(file("version.yaml").text)
+def rconClientVersion = versionYaml["version"]?.toString()?.trim()
+if (!rconClientVersion) {
+    throw new GradleException("version.yaml must define a non-empty version")
 }
 
-repositories {
-    maven { url 'https://maven.fabricmc.net/' }
+version = rconClientVersion
+allprojects {
+    ext.rconClientVersion = rconClientVersion
 }
 
-dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-}
-
-processResources {
-    inputs.property "version", project.version
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
-    }
-}
-
-tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
-}
-
-java {
-    withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-jar {
-    from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
-    }
-}
-
-publishing {
-    publications {
-        mavenJava(MavenPublication) {
-            from components.java
+// Everything targets Java 21 bytecode: Minecraft 1.21.11 runs on Java 21, 26.x on Java 25.
+// fabric:mc26 compiles with a Java 25 toolchain (to read Minecraft 26's class files) but still
+// emits Java 21 bytecode.
+subprojects {
+    plugins.withType(JavaPlugin).configureEach {
+        java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+        tasks.withType(JavaCompile).configureEach {
+            options.release = 21
+            options.encoding = 'UTF-8'
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The universal jar: one file for Paper, Purpur, Folia and Fabric on every supported version.
+//
+//   /                          common + Paper classes, plugin.yml               (Paper family)
+//   fabric.mod.json            root Fabric mod "rconclient": no code, nests the runtimes below
+//   META-INF/jars/<variant>.jar one Fabric runtime per Minecraft era; Fabric Loader loads the one
+//                              whose "minecraft" dependency matches the game and ignores the rest
+//
+// Paper never looks at the Fabric files; Fabric never loads the Paper classes. The nested
+// runtimes use common from the root jar (all Fabric mods share one class loader).
+// ---------------------------------------------------------------------------------------------
+
+if (findProject(':paper') != null) {
+    def fabricVariants = subprojects.findAll { it.parent?.path == ':fabric' }.sort { it.name }
+
+    repositories {
+        mavenCentral()
+    }
+
+    configurations {
+        // paper's runtime classpath: paper + common
+        universalClasses {
+            canBeConsumed = false
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+                attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+                attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+            }
+        }
+        fabricRuntimes {
+            canBeConsumed = false
+        }
+    }
+
+    dependencies {
+        universalClasses project(':paper')
+        fabricVariants.each { fabricRuntimes project(path: it.path, configuration: 'fabricRuntime') }
+    }
+
+    // Root fabric.mod.json: the nested jar list and the supported Minecraft ranges are taken
+    // from the variants, so adding a variant needs no edit here.
+    def nestedJars = fabricVariants.collect { [file: "META-INF/jars/rconclient-${it.name}.jar".toString()] }
+    def minecraftRanges = fabricVariants.collect {
+        def range = new JsonSlurper().parse(it.file('src/main/resources/fabric.mod.json')).depends.minecraft
+        range instanceof List ? range : [range]
+    }.flatten()
+
+    def universalJar = tasks.register('universalJar', Jar) {
+        group = 'build'
+        description = 'Assembles the universal RCON-Client jar (Paper, Purpur, Folia and Fabric).'
+        archiveBaseName = 'RCON-Client'
+        archiveVersion = rconClientVersion
+        destinationDirectory = layout.buildDirectory.dir('libs')
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+
+        manifest {
+            attributes(
+                    'Implementation-Title': 'RCON-Client',
+                    'Implementation-Version': rconClientVersion,
+                    // Paper: the plugin uses only the Paper API and is not Spigot-mapped, so the
+                    // server must not run its plugin remapper over it.
+                    'paperweight-mappings-namespace': 'mojang',
+            )
+        }
+
+        // zipTree() hides the build dependency on the jars; declaring the configuration as an
+        // input restores it (and makes the task re-run when they change).
+        def classJars = configurations.universalClasses
+        inputs.files(classJars).withNormalizer(ClasspathNormalizer)
+        from({ classJars.collect { zipTree(it) } }) {
+            exclude 'META-INF/MANIFEST.MF', 'META-INF/versions/**', 'module-info.class'
+        }
+
+        def fabricMetadata = [version: rconClientVersion,
+                              jars: JsonOutput.toJson(nestedJars),
+                              minecraft: JsonOutput.toJson(minecraftRanges)]
+        inputs.properties(fabricMetadata)
+        from('fabric') {
+            include 'fabric.mod.json'
+            filesMatching('fabric.mod.json') { expand(fabricMetadata) }
+        }
+
+        into('META-INF/jars') {
+            from(configurations.fabricRuntimes)
+            rename { String name -> name.replaceFirst(/^(rconclient-mc[0-9_]+).*\.jar$/, '$1.jar') }
+        }
+    }
+
+    // Release metadata (loaders and game versions, in Modrinth's terms), next to the jar.
+    def supportedMinecraft = providers.gradleProperty('rconclient.minecraftVersions').get().split(',')*.trim()
+    def releaseMetadata = tasks.register('releaseMetadata') {
+        group = 'build'
+        description = 'Writes build/libs/target.json: the loaders and game versions of the universal jar.'
+        def out = layout.buildDirectory.file('libs/target.json')
+        def json = JsonOutput.prettyPrint(JsonOutput.toJson([
+                loaders      : ['paper', 'purpur', 'folia', 'fabric'],
+                game_versions: supportedMinecraft,
+        ]))
+        inputs.property('json', json)
+        outputs.file(out)
+        doLast { out.get().asFile.text = json + '\n' }
+    }
+
+    tasks.named('assemble') { dependsOn universalJar, releaseMetadata }
 }

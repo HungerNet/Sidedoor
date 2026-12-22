@@ -1,24 +1,28 @@
-# Gradle
+# Gradle and build outputs
 .gradle/
 build/
 out/
+bin/
+*.class
 
-# IntelliJ IDEA
+# Test servers and clients started by ci/
+/run/
+/test-server/
+/test-client/
+/.test-cache/
+
+# IDEs
 .idea/
 *.iml
 *.iws
 *.ipr
-
-# Eclipse
 .classpath
 .project
 .settings/
-
-# VS Code
 .vscode/
 
-# Fabric Loom caches
-.fabric/
+# Python
+__pycache__/
 
 # OS
 .DS_Store
