@@ -1,6 +1,6 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped. Betas are normal releases too.
-run: false
+run: true
 version: "2.0-beta.3"
 description: |
   Picks the right server when you join, runs commands on several servers, shortcuts, a hotkey and
