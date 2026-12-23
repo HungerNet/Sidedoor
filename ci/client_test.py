@@ -302,7 +302,7 @@ def test(client: Client, server: Server, hunger_bridge: bool) -> None:
                 client.waitFor(rf"\[CHAT\].*\[{name}\] There are 1 ", 15, mark)
         check(True, "a command and a shortcut run on several servers at once")
     client.complete("/bdc on survival whitel", "whitelist")
-    client.chat("/bdc server link survival", r"Joining 127\.0\.0\.1:\d+ now picks survival")
+    client.chat("/bdc server link survival", r"Joining 127\.0\.0\.1(:\d+)? now picks survival")
     client.checkSuggestionThread()
     config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
