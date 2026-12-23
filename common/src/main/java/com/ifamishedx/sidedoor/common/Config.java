@@ -157,33 +157,46 @@ public final class Config {
     // --- file ---------------------------------------------------------------------------------
 
     private void read() {
+        boolean complete = true;
         try {
             JsonObject root = GSON.fromJson(Files.readString(file), JsonObject.class);
             if (root == null) return;
             if (root.has("indicator")) indicator = root.get("indicator").getAsBoolean();
             if (root.has("active")) active = root.get("active").getAsString();
             if (root.has("servers")) {
-                for (JsonElement element : root.getAsJsonArray("servers")) readServer(element);
+                for (JsonElement element : root.getAsJsonArray("servers")) complete &= readServer(element);
             }
             if (root.has("shortcuts")) {
                 for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("shortcuts").entrySet()) {
-                    if (SavedServer.isName(entry.getKey())) shortcuts.put(entry.getKey(), entry.getValue().getAsString());
-                    else logger.warn("Ignoring a shortcut with an invalid name in {}: {}", file, entry.getKey());
+                    if (SavedServer.isName(entry.getKey())) {
+                        shortcuts.put(entry.getKey(), entry.getValue().getAsString());
+                    } else {
+                        logger.warn("Ignoring a shortcut with an invalid name in {}: {}", file, entry.getKey());
+                        complete = false;
+                    }
                 }
+            }
+            if (!complete) {
+                logger.warn("Saving changes will remove what was ignored; a copy is kept as {}.bak.", FILE_NAME);
+                backUp();
             }
         } catch (IOException | JsonParseException | IllegalStateException | UnsupportedOperationException | ClassCastException e) {
             logger.error("Could not read {}: {}. Saving changes will replace it; a copy is kept as {}.bak.", file, e.toString(), FILE_NAME);
-            try {
-                Files.copy(file, file.resolveSibling(FILE_NAME + ".bak"),
-                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
-            } catch (IOException copy) {
-                logger.error("Could not copy {}: {}", file, copy.toString());
-            }
+            backUp();
         }
     }
 
-    /** One bad entry must not take the others with it. */
-    private void readServer(JsonElement element) {
+    private void backUp() {
+        try {
+            Files.copy(file, file.resolveSibling(FILE_NAME + ".bak"),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+        } catch (IOException e) {
+            logger.error("Could not copy {}: {}", file, e.toString());
+        }
+    }
+
+    /** One bad entry must not take the others with it. {@code false} if it was left out. */
+    private boolean readServer(JsonElement element) {
         try {
             JsonObject json = element.getAsJsonObject();
             String type = json.get("type").getAsString();
@@ -196,8 +209,10 @@ public final class Config {
             };
             servers.add(new SavedServer(json.get("name").getAsString(), endpoint,
                     json.has("game_address") ? json.get("game_address").getAsString() : ""));
+            return true;
         } catch (RuntimeException e) { // missing field, wrong type, or refused by a constructor
             logger.warn("Ignoring an invalid server in {}: {}", file, e.getMessage());
+            return false;
         }
     }
 

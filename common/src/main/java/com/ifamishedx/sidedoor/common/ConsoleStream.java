@@ -103,7 +103,7 @@ final class ConsoleStream implements AutoCloseable {
                 }
                 request.cancel(true);
                 if (closed) return;
-                if (end != null && end.response() != null) {
+                if (end != null && end.response() != null && !(started && isTemporary(end.response().statusCode()))) {
                     HungerBridgeConnection.check(end.response()); // refused: trying again would not help
                 }
                 if (!started && end != null && end.failure() != null) {
@@ -121,6 +121,11 @@ final class ConsoleStream implements AutoCloseable {
         } finally {
             close();
         }
+    }
+
+    /** What a proxy in front of HungerBridge answers while the server restarts, or too many requests. */
+    private static boolean isTemporary(int status) {
+        return status >= 500 || status == 429;
     }
 
     private CompletableFuture<?> request(BlockingQueue<Event> events) {

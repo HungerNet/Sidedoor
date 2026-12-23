@@ -247,6 +247,41 @@ class HungerBridgeTest {
         assertEquals(null, shown.poll(300, TimeUnit.MILLISECONDS), "silent after close");
     }
 
+    /** Answers like a proxy in front of a server that isn't there: without HungerBridge's header. */
+    private static void refuse(HttpExchange exchange, int status) throws IOException {
+        exchange.getResponseHeaders().remove("X-HungerBridge-Protocol");
+        answer(exchange, status, "<html>Bad Gateway</html>");
+    }
+
+    @Test
+    void waitsWhileAProxyAnswersForARestartingServer() throws Exception {
+        handler = (exchange, request) -> {
+            int number = requests.size();
+            if (number == 2) refuse(exchange, 502);
+            if (number == 3) refuse(exchange, 429);
+            if (number == 2 || number == 3) return;
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write(READY.getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            Thread.sleep(number == 1 ? 100 : 20_000);
+        };
+        try (ConsoleStream stream = stream()) {
+            assertEquals("YELLOW [lobby] Live console on", next());
+            assertEquals("RED [lobby] Live console interrupted; reconnecting...", next());
+            assertEquals("YELLOW [lobby] Live console is back", next());
+            assertEquals(4, requests.size());
+            assertFalse(stream.isClosed());
+        }
+    }
+
+    @Test
+    void saysSoWhenOnlyAProxyAnswers() throws Exception {
+        handler = (exchange, request) -> refuse(exchange, 502);
+        try (ConsoleStream stream = stream()) {
+            assertEquals("RED [lobby] Live console off: There is no HungerBridge at this address", next());
+        }
+    }
+
     @Test
     void skipsLinesOfABusyConsole() throws Exception {
         handler = (exchange, request) -> {

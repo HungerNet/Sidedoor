@@ -21,7 +21,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 # Characters that RCON Client 1.0.0 could not take, on purpose.
 RCON_PASSWORD = "ci p@ss!#w0rd"
 
-HUNGERBRIDGE = "5-alpha.4"
+HUNGERBRIDGE = "5-alpha.6"
 
 
 def getJson(url: str):

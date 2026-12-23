@@ -10,6 +10,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -130,6 +131,25 @@ class ConfigTest {
         Files.writeString(directory.resolve(Config.FILE_NAME), good.replace("\"servers\": [",
                 "\"servers\": [{\"type\":\"carrier pigeon\"},{},7,{\"name\":\"a b\",\"type\":\"rcon\",\"host\":\"h\",\"port\":1,\"password\":\"LgQB\"},"));
         assertEquals(List.of(RCON), load().servers(), "one bad entry does not take the others with it");
+    }
+
+    @Test
+    void keepsACopyOfWhatItIgnores() throws Exception {
+        Path file = directory.resolve(Config.FILE_NAME);
+        Path copy = directory.resolve(Config.FILE_NAME + ".bak");
+        load().put(null, RCON);
+        String good = Files.readString(file);
+        load();
+        assertFalse(Files.exists(copy), "nothing was ignored");
+        for (String edited : List.of(good.replace("\"servers\": [", "\"servers\": [{\"name\": \"typed\", \"type\": \"rcon\", \"password\": \"plain text\"},"),
+                good.replace("\"shortcuts\": {", "\"shortcuts\": {\"two words\": \"say hi\""))) {
+            assertNotEquals(good, edited);
+            Files.writeString(file, edited);
+            Config config = load();
+            assertEquals(List.of(RCON), config.servers());
+            config.setIndicator(false);
+            assertEquals(edited, Files.readString(copy));
+        }
     }
 
     @Test

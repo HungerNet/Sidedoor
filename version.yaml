@@ -1,10 +1,10 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped. Betas are normal releases too.
 run: true
-version: "2.0-beta.3"
+version: "2.0-beta.4"
 description: |
-  Picks the right server when you join, runs commands on several servers, shortcuts, a hotkey and
-  an icon. The commands /rc and /rcon are now /bdc: see the changelog for what is what.
+  Fixed: the live console now comes back after a restart of a server behind a proxy, and a server
+  in the config file that can't be read is kept in a copy instead of being lost.
 
   One universal jar for Fabric and NeoForge clients on Minecraft 1.21.11, 26.1.2, 26.2, 26.3,
   26.4 and 26.4.1. See CHANGELOG.md.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0-beta.4
+
+### Fixed
+* The live console comes back by itself after a restart of a server behind a proxy. When the proxy
+  answered in the meantime (502, 503), it turned itself off for good.
+* A server or shortcut in the config file that can't be read is no longer lost with the next change:
+  a copy of the file is kept as `sidedoor.json.bak`.
+
 ## 2.0-beta.3
 
 ### New
