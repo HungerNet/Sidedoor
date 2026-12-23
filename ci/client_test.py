@@ -315,6 +315,32 @@ def test(client: Client, server: Server, hunger_bridge: bool) -> None:
     check(True, "the settings screen opens and closes")
 
 
+# NeoForge 26.1.2.130 adds its network filters from two threads at once. When they collide, it drops the
+# connection while joining, with or without this mod. Nothing else gets a second try.
+NEOFORGE_RACE = "Duplicate handler name: neoforge:"
+
+
+def join(server: Server, start) -> Client:
+    """Starts the client and waits until the player is on the server."""
+    for attempt in (1, 2, 3):
+        mark = server.mark()
+        client = start()
+        try:
+            server.waitFor(rf"{PLAYER} (joined the game|.*lost connection)", 300, mark)
+            server.waitFor(rf"{PLAYER} joined the game", 5, mark)
+            return client
+        except SystemExit:
+            race = any(NEOFORGE_RACE in line for line in client.lines)
+            if not race or attempt == 3:
+                print("Client log:", *client.lines[-120:], sep="\n", flush=True)  # says why
+                client.screenshot("end")
+            client.kill()
+            if not race or attempt == 3:
+                raise
+            print(f"NOTE NeoForge dropped the connection by itself ({NEOFORGE_RACE}...), joining again", flush=True)
+    raise AssertionError
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--loader", required=True, choices=["fabric", "neoforge"])
@@ -329,13 +355,7 @@ def main() -> int:
     server = client = None
     try:
         server = Server(args.server, args.minecraft, args.java, args.workdir / "test-server", args.port)
-        client = Client(args.loader, args.minecraft, args.java, args.workdir / "test-client", args.port, args.jar)
-        try:
-            server.waitFor(rf"{PLAYER} (joined the game|.*lost connection)", 300)
-            server.waitFor(rf"{PLAYER} joined the game", 5)
-        except SystemExit:
-            print("Client log:", *client.lines[-120:], sep="\n", flush=True)  # says why
-            raise
+        client = join(server, lambda: Client(args.loader, args.minecraft, args.java, args.workdir / "test-client", args.port, args.jar))
         time.sleep(3)  # the loading screen closes shortly after
         client.waitUntilReady()
         test(client, server, args.server == "paper")

@@ -71,7 +71,9 @@ jobs:
 
       - name: Install a virtual display
         run: |
-          sudo apt-get update
+          # Not needed, and its server is sometimes unreachable, which fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y xvfb xdotool imagemagick libgl1-mesa-dri libegl1 libegl-mesa0
 
       - uses: actions/download-artifact@v4
