@@ -100,6 +100,10 @@ class Client(Process):
         (workdir / "options.txt").write_text(
             "onboardAccessibility:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n"
             "pauseOnLostFocus:false\nrenderDistance:2\nsimulationDistance:5\nmaxFps:30\nnarrator:0\nguiScale:2\n")
+        # A console linked to the server that the client joins, which nothing listens on.
+        (workdir / "config").mkdir()
+        (workdir / "config" / "sidedoor.json").write_text(json.dumps({"servers": [
+            {"name": "linked", "type": "rcon", "host": "127.0.0.1", "port": 1, "password": "AAAA", "game_address": f"127.0.0.1:{port}"}]}))
         version = versionJson(minecraft)
         libraries = CACHE / "libraries"
         classpath = {}
@@ -249,6 +253,15 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     leaked = [line for line in server.since(start) if re.search(rf"{said}(say|gamemode|execute) ", line)]
     check(not leaked, f"normal mode: chat is chat again; commands never were ({leaked})")
 
+    for expect in (f"Chat now goes to the console of {name}", "Chat is back to normal"):
+        mark = client.mark()
+        client.key("F8")
+        client.waitFor(rf"\[CHAT\].*{expect}", 10, mark)
+    check(True, "F8 switches console mode on and off")
+    client.chat("/bdc shortcut add players list", r"/bdc run players now runs: list")
+    client.chat("/bdc run players", rf"\[{name}\] There are 1 ")
+    check(True, "a shortcut runs its command")
+
 
 def hungerBridgeTest(client: Client, server: Server) -> None:
     link = server.pickupLink()
@@ -269,6 +282,9 @@ def hungerBridgeTest(client: Client, server: Server) -> None:
 
 
 def test(client: Client, server: Server, hunger_bridge: bool) -> None:
+    client.waitFor(r"\[CHAT\].*Console commands now go to linked", 5)
+    client.chat("/bdc server remove linked", r"\[Sidedoor\] Removed linked")
+    check(True, "joining a Minecraft server picks the console linked to it")
     client.chat("/bdc server", r"Status: No server selected")
     client.chat(f"/bdc server add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
     check(True, "RCON: connects with a password containing spaces and symbols")
@@ -280,6 +296,13 @@ def test(client: Client, server: Server, hunger_bridge: bool) -> None:
         client.chat("/bdc server use survival", r"\[Sidedoor\] Connected to survival")
         client.chat("/bdc seed", r"\[survival\] Seed: ")
         check(True, "/bdc server use switches between saved servers")
+        for command in ("/bdc on all list", "/bdc on bridge,survival list", "/bdc run players all"):
+            mark = client.type(command)
+            for name in ("survival", "bridge"):
+                client.waitFor(rf"\[CHAT\].*\[{name}\] There are 1 ", 15, mark)
+        check(True, "a command and a shortcut run on several servers at once")
+    client.complete("/bdc on survival whitel", "whitelist")
+    client.chat("/bdc server link survival", r"Joining 127\.0\.0\.1:\d+ now picks survival")
     client.checkSuggestionThread()
     config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")

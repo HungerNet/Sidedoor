@@ -3,7 +3,10 @@ package com.ifamishedx.sidedoor.common;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -16,14 +19,18 @@ import java.util.regex.Pattern;
 
 /**
  * Everything the commands and screens do that does not depend on Minecraft. Network I/O runs on
- * one worker thread, so the game never waits for it and commands reach the server in the order
- * they were entered. Replies may arrive on any thread; the client moves them to the game's.
+ * one worker thread (and that of {@link Broadcast}), so the game never waits for it and commands
+ * reach the server in the order they were entered. Replies may arrive on any thread; the client moves them to the game's.
  */
 public final class ConsoleService {
+
+    /** Instead of a list of servers: every saved one. */
+    public static final String ALL = "all";
 
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 10_000;
     private static final int MAX_QUEUED = 64;
+    private static final ChatLine TOO_MANY = ChatLine.error("Not sent: too many commands are waiting for the server");
     /** Also those of older versions: someone may still type them out of habit. */
     private static final Pattern SECRET_COMMAND = Pattern.compile("^/(bdc\\s+server\\s+add|rcon\\s+(add|parameter))\\s+\\S");
     /** How long completion rests after a failure, so typing does not hammer a server that is down. */
@@ -35,6 +42,7 @@ public final class ConsoleService {
     private final Logger logger;
     private final Function<String, List<String>> argumentValues;
     private final ThreadPoolExecutor worker;
+    private final Broadcast broadcast;
     private final AtomicInteger completions = new AtomicInteger();
     private volatile Link link;
     private volatile ConsoleStream stream;
@@ -66,6 +74,7 @@ public final class ConsoleService {
             return thread;
         });
         worker.allowCoreThreadTimeOut(true);
+        this.broadcast = new Broadcast(MAX_QUEUED, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, logger);
     }
 
     public Config config() {
@@ -88,19 +97,21 @@ public final class ConsoleService {
         }, message -> {});
     }
 
-    /** Saves {@code server}, replacing one of the same name, and switches to it. */
+    /** Saves {@code server}, replacing one of the same name (but not its link), and switches to it. */
     public void add(SavedServer server, Consumer<ChatLine> reply) {
-        reportSaved(config.put(null, server), reply);
+        SavedServer replaced = config.find(server.name());
+        boolean keepLink = replaced != null && server.gameAddress().isEmpty();
+        reportSaved(config.put(null, keepLink ? server.linkedTo(replaced.gameAddress()) : server), reply);
         use(server.name(), reply);
     }
 
     /** Redeems a HungerBridge pickup link, then {@link #add}s the server. */
-    public void pair(String name, String link, Consumer<ChatLine> reply) {
+    public void pair(String name, String link, String gameAddress, Consumer<ChatLine> reply) {
         reply.accept(ChatLine.info("Fetching the token..."));
         submit(() -> {
             try {
                 Endpoint endpoint = HungerBridgeConnection.pair(link, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
-                add(new SavedServer(name, endpoint), reply);
+                add(new SavedServer(name, endpoint, gameAddress), reply);
             } catch (ConsoleException | IllegalArgumentException e) {
                 reply.accept(ChatLine.error("Not added: " + e.getMessage()));
             }
@@ -127,6 +138,39 @@ public final class ConsoleService {
         }, reply);
     }
 
+    /**
+     * Call on joining a Minecraft server: switches to the console linked to that address. Without
+     * one, or if it is in use already, nothing changes.
+     */
+    public void joined(String gameAddress, Consumer<ChatLine> reply) {
+        SavedServer server = config.linkedTo(gameAddress);
+        if (server == null || server.equals(config.active())) return;
+        reportSaved(config.setActive(server.name()), reply);
+        serversChanged();
+        reply.accept(ChatLine.info("Console commands now go to " + server.name()));
+        submit(() -> {
+            try {
+                connected(server);
+            } catch (ConsoleException e) {
+                reply.accept(ChatLine.error("Could not connect to " + server.name() + ": " + e.getMessage()));
+            }
+        }, reply);
+    }
+
+    /** From now on, joining the Minecraft server at {@code gameAddress} picks that console. Empty: no longer. */
+    public void link(String name, String gameAddress, Consumer<ChatLine> reply) {
+        SavedServer server = config.find(name);
+        if (server == null) {
+            reply.accept(unknown(name));
+            return;
+        }
+        SavedServer linked = server.linkedTo(gameAddress);
+        reportSaved(config.put(null, linked), reply);
+        reply.accept(ChatLine.info(linked.gameAddress().isEmpty()
+                ? server.name() + " is no longer picked automatically"
+                : "Joining " + linked.gameAddress() + " now picks " + server.name()));
+    }
+
     public void remove(String name, Consumer<ChatLine> reply) {
         SavedServer server = config.find(name);
         if (server == null) {
@@ -142,11 +186,11 @@ public final class ConsoleService {
     public void serversChanged() {
         SavedServer active = config.active();
         ConsoleStream running = stream;
-        if (running != null && !running.server.equals(active)) stopStream();
+        if (running != null && !running.server.sameConsole(active)) stopStream();
         Link current = link;
-        if (current != null && !current.server.equals(active)) submit(() -> {
+        if (current != null && !current.server.sameConsole(active)) submit(() -> {
             Link now = link;
-            if (now != null && !now.server.equals(config.active())) disconnect();
+            if (now != null && !now.server.sameConsole(config.active())) disconnect();
         }, message -> {});
     }
 
@@ -173,8 +217,7 @@ public final class ConsoleService {
         reply.accept(ChatLine.from(server, ChatLine.Color.GRAY, "> " + line));
         submit(() -> {
             try {
-                String output = connected(server).connection.execute(line).stripTrailing();
-                reply.accept(ChatLine.from(server, ChatLine.Color.GREEN, output.isEmpty() ? "(no response)" : output));
+                reply.accept(output(server, connected(server).connection.execute(line)));
             } catch (ConsoleException e) {
                 disconnect();
                 logger.warn("Command on {} failed: {}", server.name(), e.getMessage());
@@ -182,6 +225,84 @@ public final class ConsoleService {
             }
         }, reply);
     }
+
+    static ChatLine output(SavedServer server, String output) {
+        String text = output.stripTrailing();
+        return ChatLine.from(server, ChatLine.Color.GREEN, text.isEmpty() ? "(no response)" : text);
+    }
+
+    /**
+     * {@code /bdc on <servers> <command>}: runs one command on several servers, given as names with
+     * commas in between or {@link #ALL}. If one name is wrong, it runs on none.
+     */
+    public void runOn(String targets, String command, Consumer<ChatLine> reply) {
+        String line = command.strip();
+        if (line.isEmpty()) return;
+        Set<SavedServer> servers = new LinkedHashSet<>();
+        if (targets.equalsIgnoreCase(ALL)) {
+            servers.addAll(config.servers());
+        } else {
+            for (String name : targets.split(",")) {
+                SavedServer server = config.find(name);
+                if (server == null) {
+                    reply.accept(unknown(name));
+                    return;
+                }
+                servers.add(server);
+            }
+        }
+        if (servers.isEmpty()) {
+            reply.accept(ChatLine.error("No saved servers. Use /bdc server to see how to add one."));
+            return;
+        }
+        String names = String.join(", ", servers.stream().map(SavedServer::name).toList());
+        reply.accept(ChatLine.of(ChatLine.Color.GRAY, "[" + names + "] > " + line));
+        if (!broadcast.run(List.copyOf(servers), line, reply)) reply.accept(TOO_MANY);
+    }
+
+    // --- shortcuts ----------------------------------------------------------------------------
+
+    /** {@code /bdc run <name> [servers]}: runs a saved command on the active server, or on {@code targets}. */
+    public void runShortcut(String name, String targets, Consumer<ChatLine> reply) {
+        String command = config.shortcuts().get(name);
+        if (command == null) reply.accept(unknownShortcut(name));
+        else if (targets == null) run(command, reply);
+        else runOn(targets.strip(), command, reply);
+    }
+
+    public void addShortcut(String name, String command, Consumer<ChatLine> reply) {
+        String line = command.strip();
+        if (!SavedServer.isName(name)) {
+            reply.accept(ChatLine.error("A shortcut name has 1 to 32 letters, digits or _ - . +"));
+            return;
+        }
+        reportSaved(config.putShortcut(name, line), reply);
+        reply.accept(ChatLine.info("/bdc run " + name + " now runs: " + line));
+    }
+
+    public void removeShortcut(String name, Consumer<ChatLine> reply) {
+        if (!config.shortcuts().containsKey(name)) {
+            reply.accept(unknownShortcut(name));
+            return;
+        }
+        reportSaved(config.removeShortcut(name), reply);
+        reply.accept(ChatLine.info("Removed the shortcut " + name));
+    }
+
+    public List<ChatLine> listShortcuts() {
+        Map<String, String> shortcuts = config.shortcuts();
+        if (shortcuts.isEmpty()) return List.of(ChatLine.info("No shortcuts. Add one with /bdc shortcut add <name> <command>"));
+        List<ChatLine> lines = new ArrayList<>();
+        lines.add(ChatLine.info("Shortcuts, for /bdc run <name>:"));
+        shortcuts.forEach((name, command) -> lines.add(ChatLine.of(ChatLine.Color.YELLOW, "  " + name).and(ChatLine.Color.GRAY, " - " + command)));
+        return lines;
+    }
+
+    private static ChatLine unknownShortcut(String name) {
+        return ChatLine.error("There is no shortcut called " + name + ". See /bdc shortcut");
+    }
+
+    // --- completion ---------------------------------------------------------------------------
 
     /**
      * Proposals for the end of {@code input}. Completes with none if the server cannot be asked,
@@ -205,7 +326,7 @@ public final class ConsoleService {
 
     private Completion completeNow(SavedServer server, String input) {
         long now = System.nanoTime();
-        if (server.equals(completionFailed) && now - completionFailedAt < COMPLETION_PAUSE_NANOS) return Completion.NONE;
+        if (server.sameConsole(completionFailed) && now - completionFailedAt < COMPLETION_PAUSE_NANOS) return Completion.NONE;
         try {
             Link current = connected(server);
             if (current.completer == null || now - current.completerCreated > COMPLETION_AGE_NANOS) {
@@ -257,7 +378,7 @@ public final class ConsoleService {
     /** Whether commands to the active server can be sent right away. */
     public boolean isConnected() {
         Link current = link;
-        return current != null && !current.connection.isClosed() && current.server.equals(config.active());
+        return current != null && !current.connection.isClosed() && current.server.sameConsole(config.active());
     }
 
     /** {@code /bdc server}: usage, connection status and the caller's chat mode. */
@@ -268,14 +389,13 @@ public final class ConsoleService {
                 : (connected ? "Connected to " : "Not connected to ") + describe(server);
         return List.of(
                 ChatLine.of(ChatLine.Color.GOLD, "--- Sidedoor ---"),
-                usage("/bdc [command]", "console chat mode, or run one command"),
-                usage("/ac [message]", "normal chat mode, or send one message"),
-                usage("/bdc server list", "saved servers"),
-                usage("/bdc server use <name>", "switch to a saved server"),
-                usage("/bdc server add <name> rcon <host> <port> <password>", "add an RCON server"),
-                usage("/bdc server add <name> hungerbridge <pickup link>", "add a HungerBridge server"),
-                usage("/bdc server remove <name>", "forget a server"),
-                usage("/bdc server console", "live console on or off (HungerBridge)"),
+                // Ten lines in all, none too long for one: that is what chat shows without opening it.
+                usage("/bdc [command]", "console mode, or run one command"),
+                usage("/ac [message]", "normal chat, or send one message"),
+                usage("/bdc on <servers> <command>", "for several: a,b or all"),
+                usage("/bdc run, /bdc shortcut", "saved commands"),
+                usage("/bdc server add", "add an RCON or HungerBridge server"),
+                usage("/bdc server list, use, link, console", "and more"),
                 usage("/bdc settings", "open the settings"),
                 ChatLine.of(ChatLine.Color.AQUA, "Status: ").and(connected ? ChatLine.Color.GREEN : ChatLine.Color.RED, status),
                 ChatLine.of(ChatLine.Color.AQUA, "Mode: ")
@@ -296,7 +416,8 @@ public final class ConsoleService {
         for (SavedServer server : servers) {
             boolean current = server.equals(active);
             lines.add(ChatLine.of(current ? ChatLine.Color.GREEN : ChatLine.Color.GRAY, (current ? "> " : "  ") + server.name())
-                    .and(ChatLine.Color.GRAY, " - " + server.endpoint().type() + ", " + server.endpoint().address()));
+                    .and(ChatLine.Color.GRAY, " - " + server.endpoint().type() + ", " + server.endpoint().address()
+                            + (server.gameAddress().isEmpty() ? "" : ", for " + server.gameAddress())));
         }
         return lines;
     }
@@ -314,6 +435,7 @@ public final class ConsoleService {
     public void close() {
         closed = true;
         worker.shutdownNow();
+        broadcast.close();
         stopStream();
         disconnect();
     }
@@ -322,7 +444,7 @@ public final class ConsoleService {
 
     private Link connected(SavedServer server) throws ConsoleException {
         Link current = link;
-        return current != null && current.server.equals(server) && current.connection.isUsable() ? current : connect(server);
+        return current != null && current.server.sameConsole(server) && current.connection.isUsable() ? current : connect(server);
     }
 
     private Link connect(SavedServer server) throws ConsoleException {
@@ -344,7 +466,7 @@ public final class ConsoleService {
         try {
             worker.execute(task);
         } catch (RejectedExecutionException e) {
-            if (!closed) reply.accept(ChatLine.error("Not sent: too many commands are waiting for the server"));
+            if (!closed) reply.accept(TOO_MANY);
         }
     }
 }

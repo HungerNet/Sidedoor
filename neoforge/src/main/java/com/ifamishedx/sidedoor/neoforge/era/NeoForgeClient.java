@@ -6,7 +6,9 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.event.ClientChatEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
@@ -22,6 +24,8 @@ public final class NeoForgeClient {
             if (mod.interceptChat(event.getMessage())) event.setCanceled(true);
         });
         bus.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> mod.joinedServer());
+        modBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(mod.toggleKey));
+        bus.addListener(ClientTickEvent.Post.class, event -> mod.tick());
         bus.addListener(GameShuttingDownEvent.class, event -> mod.stop());
         IndicatorLayer.register(modBus);
         IConfigScreenFactory settings = (modContainer, parent) -> mod.settingsScreen(parent);

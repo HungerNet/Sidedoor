@@ -5,11 +5,14 @@ import com.ifamishedx.sidedoor.common.Completion;
 import com.ifamishedx.sidedoor.common.Config;
 import com.ifamishedx.sidedoor.common.ConsoleService;
 import com.ifamishedx.sidedoor.common.SavedServer;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import org.slf4j.Logger;
@@ -28,6 +31,12 @@ public final class Sidedoor {
 
     final ConsoleService service;
     final ChatMode chatMode = new ChatMode();
+    /**
+     * Switches console mode on and off; the loader's entry point registers it. The key is looked up
+     * by name, because its number changed in Minecraft 26.3 and a constant would be compiled in.
+     */
+    public final KeyMapping toggleKey = new KeyMapping("key.sidedoor.toggle",
+            InputConstants.getKey("key.keyboard.f8").getValue(), KeyMapping.Category.MULTIPLAYER);
 
     private Sidedoor(Path configDirectory) {
         service = new ConsoleService(Config.load(configDirectory, LOGGER), LOGGER, Sidedoor::argumentValues);
@@ -60,9 +69,33 @@ public final class Sidedoor {
         return true;
     }
 
-    /** The mode outlives a disconnect. Say so on join, before something meant as chat runs as a command. */
+    /** Picks the console linked to this Minecraft server. */
     public void joinedServer() {
-        if (chatMode.isConsole()) show(ChatLine.info("Chat still goes to the console. Use /ac for normal chat."));
+        String address = gameAddress();
+        if (address != null) service.joined(address, Sidedoor::show);
+        // The mode outlives a disconnect. Say so before something meant as chat runs as a command.
+        if (chatMode.isConsole()) show(ChatLine.info("Chat still goes to the console" + ofActive() + ". Use /ac for normal chat."));
+    }
+
+    /** Address of the Minecraft server the player is on, as they entered it; {@code null} in singleplayer. */
+    static String gameAddress() {
+        ServerData server = Minecraft.getInstance().getCurrentServer();
+        return server == null ? null : server.ip;
+    }
+
+    /** Call every tick: reacts to the hotkey. */
+    public void tick() {
+        while (toggleKey.consumeClick()) setConsoleMode(!chatMode.isConsole());
+    }
+
+    void setConsoleMode(boolean console) {
+        chatMode.setConsole(console);
+        show(ChatLine.info(console ? "Chat now goes to the console" + ofActive() + ". Use /ac for normal chat." : "Chat is back to normal"));
+    }
+
+    private String ofActive() {
+        SavedServer server = service.config().active();
+        return server == null ? "" : " of " + server.name();
     }
 
     public Screen settingsScreen(Screen parent) {
@@ -91,6 +124,29 @@ public final class Sidedoor {
     public CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder) {
         return service.complete(builder.getRemaining())
                 .thenApplyAsync(completion -> suggestions(builder, completion), Minecraft.getInstance());
+    }
+
+    /** Proposals for {@code <servers> <command>}. The commands are those of the server in use. */
+    CompletableFuture<Suggestions> suggestTargetsAndCommand(SuggestionsBuilder builder) {
+        int space = builder.getRemaining().indexOf(' ');
+        return space < 0 ? suggestTargets(builder) : suggest(builder.createOffset(builder.getStart() + space + 1));
+    }
+
+    /** Proposals for server names with commas in between, or "all". */
+    CompletableFuture<Suggestions> suggestTargets(SuggestionsBuilder builder) {
+        int comma = builder.getRemaining().lastIndexOf(',');
+        List<String> before = List.of(builder.getRemainingLowerCase().substring(0, comma + 1).split(","));
+        SuggestionsBuilder name = builder.createOffset(builder.getStart() + comma + 1);
+        if (comma < 0) suggest(name, ConsoleService.ALL);
+        for (SavedServer server : service.config().servers()) {
+            if (!before.contains(server.name().toLowerCase())) suggest(name, server.name());
+        }
+        return name.buildFuture();
+    }
+
+    /** Proposes {@code value} if it continues what was typed. */
+    static void suggest(SuggestionsBuilder builder, String value) {
+        if (value.toLowerCase().startsWith(builder.getRemainingLowerCase())) builder.suggest(value);
     }
 
     private static Suggestions suggestions(SuggestionsBuilder builder, Completion completion) {

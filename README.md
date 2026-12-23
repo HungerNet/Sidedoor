@@ -1,3 +1,5 @@
+<img src="common/src/main/resources/assets/sidedoor/icon.png" width="96" align="right" alt="">
+
 # Sidedoor
 
 Use a Minecraft server's console from chat. A client-side mod for **Fabric** and **NeoForge** that
@@ -6,7 +8,10 @@ Formerly *RCON Client*.
 
 * **Console mode**: chat runs as console commands, with an on-screen indicator so you never mix it up
 * **Tab completion** for the server's own commands, including those of its mods and plugins
-* **Saved servers**: switch between them with one command or in the settings screen
+* **Saved servers**: switch between them with one command, or let the mod pick the right one when
+  you join a Minecraft server
+* **Several servers at once**: run a command on some or all of them
+* **Shortcuts** for commands you use often, and a **hotkey** (F8) for console mode
 * **Live console** in chat (HungerBridge)
 
 ![Console mode: commands and their output in chat, the mode indicator, and suggestions for the gamemode command](docs/console-mode.png)
@@ -79,6 +84,12 @@ By default HungerBridge accepts connections only from its own machine. To reach 
 change `bind-address` in its `config.yaml` and the `ips` list in its `security.yaml`, then restart
 the server.
 
+### Picking a server automatically
+
+Join the Minecraft server and type `/bdc server link survival`. From then on, joining it with the same
+address switches to the console `survival`, so a command does not end up on the wrong server. On a
+Minecraft server without a link, nothing changes. The settings screen has the address too.
+
 ## Commands
 
 | Command | What it does |
@@ -87,6 +98,12 @@ the server.
 | `/bdc <command>` | Run one console command |
 | `/ac` | Back to normal chat |
 | `/ac <message>` | Send one normal chat message, also while in console mode |
+| **F8** | Console mode on or off. Change the key in *Options > Controls*, under *Multiplayer* |
+| `/bdc on <servers> <command>` | Run a command on several servers: names with commas in between (`survival,lobby`), or `all` |
+| `/bdc run <shortcut> [servers]` | Run a shortcut, on the server in use or on those given |
+| `/bdc shortcut` | List the shortcuts |
+| `/bdc shortcut add <name> <command>` | Save a command as a shortcut, or replace one |
+| `/bdc shortcut remove <name>` | Delete a shortcut |
 | `/bdc settings` | Open the settings |
 | `/bdc server` | Help, connection status and current mode |
 | `/bdc server list` | Saved servers |
@@ -94,10 +111,12 @@ the server.
 | `/bdc server add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
 | `/bdc server add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
 | `/bdc server remove <name>` | Forget a saved server |
+| `/bdc server link <name>` | Pick that server whenever you join the Minecraft server you are on now |
+| `/bdc server unlink <name>` | No longer pick it automatically |
 | `/bdc server console` | Live console on or off (HungerBridge only) |
 
-`/bdc server` and `/bdc settings` belong to the mod. If your server has a console command that starts
-with one of these words, run it in console mode.
+The words `on`, `run`, `shortcut`, `server` and `settings` after `/bdc` belong to the mod. If your
+server has a console command that starts with one of them, run it in console mode.
 
 **Good to know**
 
@@ -106,6 +125,8 @@ with one of these words, run it in console mode.
 * Commands run without asking for confirmation, also dangerous ones such as `stop`.
 * Tab completion asks the server's `help` command. It knows every command and its options, but
   not every value: it proposes player names, game modes, and item, block, entity and effect IDs.
+* `/bdc on` and shortcuts with servers wait until every server has answered (or cannot be reached)
+  before the next one starts. If one of the names is wrong, the command runs on none.
 * The live console shows at most 20 lines per second and says how many it skipped.
 
 ## Security

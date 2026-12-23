@@ -72,6 +72,33 @@ class ConfigTest {
         assertEquals(List.of(), load().servers());
     }
 
+    @Test
+    void linksServersToMinecraftAddresses() {
+        Config config = load();
+        config.put(null, RCON.linkedTo(" Play.Example.com:25565 "));
+        config.put(null, BRIDGE.linkedTo("play.example.com:25570"));
+        assertEquals(RCON.name(), load().linkedTo("play.example.com").name(), "case and the default port do not matter");
+        assertEquals(BRIDGE.name(), load().linkedTo("PLAY.example.com:25570").name());
+        assertNull(config.linkedTo("example.com"));
+        assertNull(config.linkedTo(""), "servers without a link match nothing");
+
+        config.put(null, BRIDGE.linkedTo("play.example.com"));
+        assertEquals(BRIDGE.name(), config.linkedTo("play.example.com").name());
+        assertEquals("", config.find(RCON.name()).gameAddress(), "an address picks one server only");
+    }
+
+    @Test
+    void savesShortcuts() {
+        Config config = load();
+        config.putShortcut("Warn", "say \"5 minutes\"");
+        config.putShortcut("back", "say back");
+        config.putShortcut("warn", "say 1 minute");
+        assertEquals("{back=say back, warn=say 1 minute}", load().shortcuts().toString(), "names ignore case");
+        assertEquals("say 1 minute", load().shortcuts().get("WARN"));
+        config.removeShortcut("WARN");
+        assertEquals("{back=say back}", load().shortcuts().toString());
+    }
+
     /** Written by RCON Client 1.0.0: XOR with the fixed key, then Base64. */
     @Test
     void importsVersion1File() throws Exception {

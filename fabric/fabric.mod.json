@@ -10,6 +10,7 @@
     "issues": "https://github.com/HungerNet/Sidedoor/issues"
   },
   "license": "GPL-3.0-only",
+  "icon": "assets/sidedoor/icon.png",
   "environment": "client",
   "entrypoints": {
     "modmenu": ["com.ifamishedx.sidedoor.fabric.ModMenuIntegration"]

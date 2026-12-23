@@ -3,7 +3,8 @@
 run: false
 version: "2.0-beta.3"
 description: |
-  The commands /rc and /rcon are now /bdc: see the changelog for what is what.
+  Picks the right server when you join, runs commands on several servers, shortcuts, a hotkey and
+  an icon. The commands /rc and /rcon are now /bdc: see the changelog for what is what.
 
   One universal jar for Fabric and NeoForge clients on Minecraft 1.21.11, 26.1.2, 26.2, 26.3,
   26.4 and 26.4.1. See CHANGELOG.md.

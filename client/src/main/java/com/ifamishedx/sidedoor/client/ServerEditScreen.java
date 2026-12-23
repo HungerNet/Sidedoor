@@ -20,6 +20,8 @@ final class ServerEditScreen extends Screen {
 
     private static final int WIDTH = 240;
     private static final int ROW = 34;
+    private static final int SECRET = 3;
+    private static final int GAME_ADDRESS = 4;
 
     private final Sidedoor mod;
     private final ServerListScreen parent;
@@ -32,8 +34,8 @@ final class ServerEditScreen extends Screen {
 
     ServerEditScreen(Sidedoor mod, ServerListScreen parent, boolean hungerBridge) {
         this(mod, parent, hungerBridge, null, hungerBridge
-                ? new String[] {"", "", "", ""}
-                : new String[] {"", "", String.valueOf(Endpoint.Rcon.DEFAULT_PORT), ""});
+                ? new String[] {"", "", "", "", ""}
+                : new String[] {"", "", String.valueOf(Endpoint.Rcon.DEFAULT_PORT), "", ""});
     }
 
     ServerEditScreen(Sidedoor mod, ServerListScreen parent, SavedServer server) {
@@ -52,23 +54,24 @@ final class ServerEditScreen extends Screen {
     /** Name first, then in the order of {@link #labels()}. Secrets are never filled in: left empty, they are kept. */
     private static String[] values(SavedServer server) {
         if (server.endpoint() instanceof Endpoint.Rcon rcon) {
-            return new String[] {server.name(), rcon.host(), String.valueOf(rcon.port()), ""};
+            return new String[] {server.name(), rcon.host(), String.valueOf(rcon.port()), "", server.gameAddress()};
         }
         Endpoint.HungerBridge bridge = (Endpoint.HungerBridge) server.endpoint();
-        return new String[] {server.name(), bridge.url(), bridge.tokenId(), ""};
+        return new String[] {server.name(), bridge.url(), bridge.tokenId(), "", server.gameAddress()};
     }
 
     private List<String> labels() {
         String kept = original == null ? "" : " (empty: unchanged)";
+        String link = "Pick when joining this address (optional)";
         return hungerBridge
-                ? List.of("Name", "Address, or pickup link from /hb token create", "Token ID (not with a pickup link)", "Token secret" + (kept.isEmpty() ? " (not with a pickup link)" : kept))
-                : List.of("Name", "Host", "Port", "Password" + kept);
+                ? List.of("Name", "Address, or pickup link from /hb token create", "Token ID (not with a pickup link)", "Token secret" + (kept.isEmpty() ? " (not with a pickup link)" : kept), link)
+                : List.of("Name", "Host", "Port", "Password" + kept, link);
     }
 
     @Override
     protected void init() {
         int left = (width - WIDTH) / 2;
-        int top = Math.max(26, (height - 4 * ROW - 50) / 2);
+        int top = Math.max(26, (height - 5 * ROW - 50) / 2);
         addRenderableWidget(new StringWidget(left, top - 16, WIDTH, 9, title, font));
         List<String> labels = labels();
         List<EditBox> boxes = new ArrayList<>();
@@ -81,7 +84,7 @@ final class ServerEditScreen extends Screen {
             box.setMaxLength(1024);
             box.setValue(values[i]);
             box.setResponder(value -> values[index] = value);
-            if (i == labels.size() - 1) {
+            if (i == SECRET) {
                 box.addFormatter((text, start) -> FormattedCharSequence.forward("*".repeat(text.length()), Style.EMPTY));
             }
             boxes.add(addRenderableWidget(box));
@@ -104,12 +107,12 @@ final class ServerEditScreen extends Screen {
                 if (original != null && !original.name().equalsIgnoreCase(name)) {
                     throw new IllegalArgumentException("To rename, save the new name first, then the pickup link");
                 }
-                mod.service.pair(name, address, parent::showStatus);
+                mod.service.pair(name, address, values[GAME_ADDRESS], parent::showStatus);
             } else {
                 Endpoint endpoint = hungerBridge
                         ? new Endpoint.HungerBridge(address, values[2].strip(), secret())
                         : new Endpoint.Rcon(address, port(values[2]), secret());
-                SavedServer server = new SavedServer(name, endpoint);
+                SavedServer server = new SavedServer(name, endpoint, values[GAME_ADDRESS]);
                 boolean saved = mod.service.config().put(original == null ? null : original.name(), server);
                 mod.service.serversChanged();
                 parent.showStatus(saved ? ChatLine.success("Saved " + name) : ChatLine.error("Could not save the change (see the log)"));
@@ -123,7 +126,7 @@ final class ServerEditScreen extends Screen {
 
     /** What was typed, or the saved one if that was left empty. */
     private String secret() {
-        if (!values[3].isEmpty() || original == null) return hungerBridge ? values[3].strip() : values[3];
+        if (!values[SECRET].isEmpty() || original == null) return hungerBridge ? values[SECRET].strip() : values[SECRET];
         return original.endpoint() instanceof Endpoint.Rcon rcon ? rcon.password() : ((Endpoint.HungerBridge) original.endpoint()).secret();
     }
 

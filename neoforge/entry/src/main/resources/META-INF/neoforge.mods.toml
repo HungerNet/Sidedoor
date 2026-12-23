@@ -8,6 +8,10 @@ modId = "sidedoor"
 version = "${version}"
 displayName = "Sidedoor"
 authors = "iFamished"
+# NeoForge 26 shows iconFile, 21.11 logoFile.
+iconFile = "assets/sidedoor/icon.png"
+logoFile = "assets/sidedoor/icon.png"
+logoBlur = false
 displayURL = "https://github.com/HungerNet/Sidedoor"
 description = "Use a server's console from Minecraft chat, over RCON or HungerBridge."
 

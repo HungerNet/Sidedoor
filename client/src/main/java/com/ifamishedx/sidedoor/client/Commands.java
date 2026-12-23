@@ -36,24 +36,42 @@ final class Commands<S> {
 
     void register(CommandDispatcher<S> dispatcher) {
         SuggestionProvider<S> savedServers = Compat.suggestions(builder -> {
-            for (SavedServer server : service.config().servers()) {
-                if (server.name().toLowerCase().startsWith(builder.getRemainingLowerCase())) builder.suggest(server.name());
-            }
+            service.config().servers().forEach(server -> Sidedoor.suggest(builder, server.name()));
+            return builder.buildFuture();
+        });
+        SuggestionProvider<S> shortcuts = Compat.suggestions(builder -> {
+            service.config().shortcuts().keySet().forEach(name -> Sidedoor.suggest(builder, name));
             return builder.buildFuture();
         });
 
-        // A word after /bdc that is not one of ours is a console command, so only two words are taken:
-        // "server" and "settings". Console mode runs even those.
+        // A word after /bdc that is not one of ours is a console command, so only a few words are taken,
+        // none of them a command of Minecraft. Console mode runs even those.
         dispatcher.register(literal("bdc")
-                .executes(run(context -> {
-                    mod.chatMode.setConsole(true);
-                    SavedServer server = service.config().active();
-                    Sidedoor.show(ChatLine.info("Chat now goes to the console" + (server == null ? "" : " of " + server.name())
-                            + ". Use /ac for normal chat."));
-                }))
+                .executes(run(context -> mod.setConsoleMode(true)))
                 .then(argument("command", greedyString())
                         .suggests(Compat.suggestions(mod::suggest))
                         .executes(run(context -> service.run(getString(context, "command"), Sidedoor::show))))
+                .then(literal("on").then(argument("servers and command", greedyString())
+                        .suggests(Compat.suggestions(mod::suggestTargetsAndCommand))
+                        .executes(run(context -> {
+                            String[] parts = getString(context, "servers and command").strip().split("\\s+", 2);
+                            if (parts.length == 2) service.runOn(parts[0], parts[1], Sidedoor::show);
+                            else Sidedoor.show(ChatLine.error("Add a command: /bdc on " + parts[0] + " <command>"));
+                        }))))
+                .then(literal("run").then(argument("shortcut", word()).suggests(shortcuts)
+                        .executes(run(context -> service.runShortcut(getString(context, "shortcut"), null, Sidedoor::show)))
+                        .then(argument("servers", greedyString()).suggests(Compat.suggestions(mod::suggestTargets))
+                                .executes(run(context -> service.runShortcut(getString(context, "shortcut"),
+                                        getString(context, "servers"), Sidedoor::show))))))
+                .then(literal("shortcut")
+                        .executes(run(context -> service.listShortcuts().forEach(Sidedoor::show)))
+                        .then(literal("list").executes(run(context -> service.listShortcuts().forEach(Sidedoor::show))))
+                        .then(literal("add").then(argument("name", word()).suggests(shortcuts)
+                                .then(argument("command", greedyString()).suggests(Compat.suggestions(mod::suggest))
+                                        .executes(run(context -> service.addShortcut(getString(context, "name"),
+                                                getString(context, "command"), Sidedoor::show))))))
+                        .then(literal("remove").then(argument("name", word()).suggests(shortcuts)
+                                .executes(run(context -> service.removeShortcut(getString(context, "name"), Sidedoor::show))))))
                 // Later: the chat screen closes itself after the command, and would close the settings instead.
                 .then(literal("settings").executes(run(context -> {
                     Minecraft client = Minecraft.getInstance();
@@ -66,6 +84,14 @@ final class Commands<S> {
                                 .executes(run(context -> service.use(getString(context, "name"), Sidedoor::show)))))
                         .then(literal("remove").then(argument("name", word()).suggests(savedServers)
                                 .executes(run(context -> service.remove(getString(context, "name"), Sidedoor::show)))))
+                        .then(literal("link").then(argument("name", word()).suggests(savedServers)
+                                .executes(run(context -> {
+                                    String address = Sidedoor.gameAddress();
+                                    if (address == null) Sidedoor.show(ChatLine.error("Join the Minecraft server first, then link it"));
+                                    else service.link(getString(context, "name"), address, Sidedoor::show);
+                                }))))
+                        .then(literal("unlink").then(argument("name", word()).suggests(savedServers)
+                                .executes(run(context -> service.link(getString(context, "name"), "", Sidedoor::show)))))
                         .then(literal("console").executes(run(context -> service.toggleStream(Sidedoor::show))))
                         .then(literal("add").then(argument("name", word())
                                 .then(literal("rcon").then(rconArguments()))
@@ -73,10 +99,7 @@ final class Commands<S> {
                                         .executes(run(context -> addHungerBridge(getString(context, "name"), getString(context, "pickup link"))))))))));
 
         dispatcher.register(literal("ac")
-                .executes(run(context -> {
-                    mod.chatMode.setConsole(false);
-                    Sidedoor.show(ChatLine.info("Chat is back to normal"));
-                }))
+                .executes(run(context -> mod.setConsoleMode(false)))
                 .then(argument("message", greedyString())
                         .executes(run(context -> {
                             var connection = Minecraft.getInstance().getConnection();
@@ -99,7 +122,7 @@ final class Commands<S> {
     private void addHungerBridge(String name, String credentials) {
         String[] words = credentials.strip().split("\\s+");
         if (words.length == 3) add(name, () -> new Endpoint.HungerBridge(words[0], words[1], words[2]));
-        else service.pair(name, credentials, Sidedoor::show);
+        else service.pair(name, credentials, "", Sidedoor::show);
     }
 
     private void add(String name, Supplier<Endpoint> endpoint) {

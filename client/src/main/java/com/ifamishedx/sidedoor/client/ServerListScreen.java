@@ -58,7 +58,8 @@ final class ServerListScreen extends Screen {
                                     .append(Component.literal("  " + server.endpoint().type()).withStyle(ChatFormatting.GRAY)),
                             button -> mod.service.use(server.name(), this::showStatus))
                     .bounds(left, y, WIDTH - 108, 20)
-                    .tooltip(Tooltip.create(Component.literal(server.endpoint().address() + (current ? "\nIn use. Click to reconnect." : "\nClick to use"))))
+                    .tooltip(Tooltip.create(Component.literal(server.endpoint().address()
+                            + (server.gameAddress().isEmpty() ? "" : "\nPicked when you join " + server.gameAddress()) + (current ? "\nIn use. Click to reconnect." : "\nClick to use"))))
                     .build());
             addRenderableWidget(Button.builder(Component.literal("Edit"), button -> open(new ServerEditScreen(mod, this, server)))
                     .bounds(left + WIDTH - 104, y, 50, 20).build());

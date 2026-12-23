@@ -176,6 +176,85 @@ class ConsoleServiceTest {
     }
 
     @Test
+    void joiningPicksTheLinkedServer() throws Exception {
+        try (FakeRconServer one = new FakeRconServer(c -> "one"); FakeRconServer two = new FakeRconServer(c -> "two")) {
+            configured(one);
+            service.config().put(null, server("other", two));
+            service.link("other", "play.example.com", this::reply);
+            assertEquals("YELLOW [Sidedoor] Joining play.example.com now picks other", next());
+            assertTrue(service.isConnected(), "linking does not drop the connection");
+
+            service.joined("elsewhere.example.com", this::reply);
+            service.joined("Play.Example.com:25565", this::reply);
+            assertEquals("YELLOW [Sidedoor] Console commands now go to other", next());
+            service.run("list", this::reply);
+            assertEquals("GRAY [other] > list", next());
+            assertEquals("GREEN [other] two", next());
+            service.joined("play.example.com", this::reply); // in use already: says nothing
+            service.link("other", "", this::reply);
+            assertEquals("YELLOW [Sidedoor] other is no longer picked automatically", next());
+
+            service.link("other", "play.example.com", this::reply);
+            next();
+            service.add(server("other", one), this::reply);
+            assertEquals("play.example.com", service.config().find("other").gameAddress(), "adding it again keeps the link");
+        }
+    }
+
+    @Test
+    void runsOnSeveralServersInOrder() throws Exception {
+        try (FakeRconServer one = new FakeRconServer(c -> { sleep(c.equals("first") ? 200 : 0); return "1 " + c; });
+             FakeRconServer two = new FakeRconServer(c -> "2 " + c)) {
+            configured(one);
+            service.config().put(null, server("two", two));
+            service.config().put(null, new SavedServer("down", new Endpoint.Rcon("127.0.0.1", 1, "x")));
+
+            service.runOn("two,TEST,two", "first", this::reply);
+            service.runOn("test,two", "second", this::reply);
+            assertEquals("GRAY [two, test] > first", next());
+            assertEquals("GRAY [test, two] > second", next());
+            assertEquals("GREEN [two] 2 first", next());
+            assertEquals("GREEN [test] 1 first", next());
+            assertEquals(java.util.Set.of("GREEN [two] 2 second", "GREEN [test] 1 second"), java.util.Set.of(next(), next()));
+
+            service.runOn("all", "x", this::reply);
+            assertEquals("GRAY [test, two, down] > x", next());
+            List<String> answers = List.of(next(), next(), next());
+            assertTrue(answers.contains("GREEN [test] 1 x") && answers.contains("GREEN [two] 2 x"), answers.toString());
+            assertTrue(answers.stream().anyMatch(line -> line.startsWith("RED [down] ")), answers.toString());
+
+            service.runOn("two,nobody", "stop", this::reply);
+            assertTrue(next().startsWith("RED [Sidedoor] There is no server called nobody"));
+            service.runOn("two", "last", this::reply);
+            next();
+            assertEquals("GREEN [two] 2 last", next());
+            assertEquals(List.of("first", "second", "x", "last"), two.commands, "a wrong name runs on none");
+            assertTrue(service.isConnected(), "the server in use stays connected");
+        }
+    }
+
+    @Test
+    void runsShortcuts() throws Exception {
+        try (FakeRconServer server = new FakeRconServer(c -> "ran " + c)) {
+            configured(server);
+            service.addShortcut("warn", " say restart soon ", this::reply);
+            assertEquals("YELLOW [Sidedoor] /bdc run warn now runs: say restart soon", next());
+            service.runShortcut("WARN", null, this::reply);
+            assertEquals("GRAY [test] > say restart soon", next());
+            assertEquals("GREEN [test] ran say restart soon", next());
+            service.runShortcut("warn", "all", this::reply);
+            next();
+            assertEquals("GREEN [test] ran say restart soon", next());
+            service.addShortcut("two words", "x", this::reply);
+            assertTrue(next().startsWith("RED [Sidedoor] A shortcut name has"));
+            service.removeShortcut("warn", this::reply);
+            next();
+            service.runShortcut("warn", null, this::reply);
+            assertTrue(next().startsWith("RED [Sidedoor] There is no shortcut called warn"));
+        }
+    }
+
+    @Test
     void recognizesCommandsWithSecrets() {
         for (String secret : List.of("/bdc server add a rcon host 1 pw", "/bdc  server  add a hungerbridge http://x",
                 "/rcon add a rcon host 1 pw", "/rcon parameter host 1 pw")) {

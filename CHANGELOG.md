@@ -2,6 +2,14 @@
 
 ## 2.0-beta.3
 
+### New
+* The right server is picked when you join a Minecraft server: `/bdc server link <name>`, or the
+  address in the settings.
+* Run a command on several servers at once: `/bdc on survival,lobby <command>` or `/bdc on all <command>`.
+* Shortcuts for commands you use often: `/bdc shortcut add <name> <command>`, then `/bdc run <name>`.
+* Hotkey for console mode: F8, can be changed in the controls.
+* An icon.
+
 ### Changed
 * **`/rc` and `/rcon` are now `/bdc`.** `/ac` stays.
   * `/rc` and `/rc <command>` are `/bdc` and `/bdc <command>`.

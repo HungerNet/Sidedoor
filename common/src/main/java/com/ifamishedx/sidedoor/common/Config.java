@@ -19,7 +19,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 
 /**
  * The saved servers and settings, kept in {@code sidedoor.json}. Thread-safe.
@@ -42,6 +44,7 @@ public final class Config {
     private final Path file;
     private final Logger logger;
     private final List<SavedServer> servers = new ArrayList<>();
+    private final Map<String, String> shortcuts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private String active;
     private boolean indicator = true;
 
@@ -77,6 +80,15 @@ public final class Config {
         return active == null ? null : find(active);
     }
 
+    /** The one to use on the Minecraft server at that address, or {@code null}. */
+    public synchronized SavedServer linkedTo(String gameAddress) {
+        String address = SavedServer.normalize(gameAddress);
+        for (SavedServer server : servers) {
+            if (!address.isEmpty() && server.gameAddress().equals(address)) return server;
+        }
+        return null;
+    }
+
     public synchronized boolean setActive(String name) {
         SavedServer server = find(name);
         if (server != null) active = server.name();
@@ -85,7 +97,8 @@ public final class Config {
 
     /**
      * Adds {@code server}, in the place of the one called {@code oldName} if there is one, and of
-     * any other with the same name. {@code false} if it could not be written to disk.
+     * any other with the same name. Its Minecraft address is taken from any other that had it.
+     * {@code false} if it could not be written to disk.
      */
     public synchronized boolean put(String oldName, SavedServer server) {
         SavedServer replaced = oldName == null ? null : find(oldName);
@@ -95,6 +108,9 @@ public final class Config {
         servers.remove(replaced);
         servers.add(index, server);
         servers.removeIf(other -> other != server && other.name().equalsIgnoreCase(server.name()));
+        if (!server.gameAddress().isEmpty()) {
+            servers.replaceAll(other -> other != server && other.gameAddress().equals(server.gameAddress()) ? other.linkedTo("") : other);
+        }
         if (wasActive || active() == null) active = server.name();
         return save();
     }
@@ -103,6 +119,26 @@ public final class Config {
         SavedServer server = find(name);
         servers.remove(server);
         if (server != null && server.name().equals(active)) active = null;
+        return save();
+    }
+
+    // --- shortcuts ----------------------------------------------------------------------------
+
+    /** Commands by name, sorted. Names ignore case. */
+    public synchronized Map<String, String> shortcuts() {
+        Map<String, String> copy = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        copy.putAll(shortcuts);
+        return copy;
+    }
+
+    public synchronized boolean putShortcut(String name, String command) {
+        shortcuts.remove(name); // or it would keep the old spelling
+        shortcuts.put(name, command);
+        return save();
+    }
+
+    public synchronized boolean removeShortcut(String name) {
+        shortcuts.remove(name);
         return save();
     }
 
@@ -129,6 +165,12 @@ public final class Config {
             if (root.has("servers")) {
                 for (JsonElement element : root.getAsJsonArray("servers")) readServer(element);
             }
+            if (root.has("shortcuts")) {
+                for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("shortcuts").entrySet()) {
+                    if (SavedServer.isName(entry.getKey())) shortcuts.put(entry.getKey(), entry.getValue().getAsString());
+                    else logger.warn("Ignoring a shortcut with an invalid name in {}: {}", file, entry.getKey());
+                }
+            }
         } catch (IOException | JsonParseException | IllegalStateException | UnsupportedOperationException | ClassCastException e) {
             logger.error("Could not read {}: {}. Saving changes will replace it; a copy is kept as {}.bak.", file, e.toString(), FILE_NAME);
             try {
@@ -152,7 +194,8 @@ public final class Config {
                         deobfuscate(json.get("token_secret").getAsString()));
                 default -> throw new IllegalArgumentException("unknown type " + type);
             };
-            servers.add(new SavedServer(json.get("name").getAsString(), endpoint));
+            servers.add(new SavedServer(json.get("name").getAsString(), endpoint,
+                    json.has("game_address") ? json.get("game_address").getAsString() : ""));
         } catch (RuntimeException e) { // missing field, wrong type, or refused by a constructor
             logger.warn("Ignoring an invalid server in {}: {}", file, e.getMessage());
         }
@@ -192,9 +235,13 @@ public final class Config {
                 json.addProperty("token_id", bridge.tokenId());
                 json.addProperty("token_secret", obfuscate(bridge.secret()));
             }
+            if (!server.gameAddress().isEmpty()) json.addProperty("game_address", server.gameAddress());
             list.add(json);
         }
         root.add("servers", list);
+        JsonObject commands = new JsonObject();
+        shortcuts.forEach(commands::addProperty);
+        root.add("shortcuts", commands);
 
         Path temporary = file.resolveSibling(FILE_NAME + ".tmp");
         try {
