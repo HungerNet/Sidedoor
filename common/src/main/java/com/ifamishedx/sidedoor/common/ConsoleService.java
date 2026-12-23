@@ -5,9 +5,11 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -45,7 +47,10 @@ public final class ConsoleService {
     private final Broadcast broadcast;
     private final AtomicInteger completions = new AtomicInteger();
     private volatile Link link;
+    private final AtomicInteger running = new AtomicInteger();
+    private final Map<String, ConsoleLog> logs = new ConcurrentHashMap<>();
     private volatile ConsoleStream stream;
+    private boolean watching;
     private volatile boolean closed;
     private SavedServer completionFailed;
     private long completionFailedAt;
@@ -133,6 +138,7 @@ public final class ConsoleService {
                 connect(server);
                 reply.accept(ChatLine.success("Connected to " + server.name()));
             } catch (ConsoleException e) {
+                log(server).add(ConsoleLog.Kind.FAILURE, "Connection failed: " + e.getMessage());
                 reply.accept(ChatLine.error("Connection failed: " + e.getMessage()));
             }
         }, reply);
@@ -178,6 +184,7 @@ public final class ConsoleService {
             return;
         }
         reportSaved(config.remove(server.name()), reply);
+        logs.remove(server.name().toLowerCase(Locale.ROOT));
         serversChanged();
         reply.accept(ChatLine.info("Removed " + server.name()));
     }
@@ -185,8 +192,7 @@ public final class ConsoleService {
     /** Call after changing the servers in {@link #config()}: drops what no longer belongs to the active one. */
     public void serversChanged() {
         SavedServer active = config.active();
-        ConsoleStream running = stream;
-        if (running != null && !running.server.sameConsole(active)) stopStream();
+        followActive();
         Link current = link;
         if (current != null && !current.server.sameConsole(active)) submit(() -> {
             Link now = link;
@@ -214,21 +220,46 @@ public final class ConsoleService {
             reply.accept(ChatLine.error("No server selected. Use /sd server to see how to add one."));
             return;
         }
+        log(server).add(ConsoleLog.Kind.COMMAND, line);
         reply.accept(ChatLine.from(server, ChatLine.Color.GRAY, "> " + line));
+        running.incrementAndGet();
         submit(() -> {
             try {
-                reply.accept(output(server, connected(server).connection.execute(line)));
+                answered(server, connected(server).connection.execute(line), reply);
             } catch (ConsoleException e) {
                 disconnect();
                 logger.warn("Command on {} failed: {}", server.name(), e.getMessage());
-                reply.accept(ChatLine.from(server, ChatLine.Color.RED, e.getMessage()));
+                failed(server, e.getMessage(), reply);
+            } finally {
+                running.decrementAndGet();
             }
-        }, reply);
+        }, rejected -> {
+            running.decrementAndGet();
+            log(server).add(ConsoleLog.Kind.FAILURE, "Not sent: too many commands are waiting");
+            reply.accept(rejected);
+        });
     }
 
-    static ChatLine output(SavedServer server, String output) {
+    private void answered(SavedServer server, String output, Consumer<ChatLine> reply) {
         String text = output.stripTrailing();
-        return ChatLine.from(server, ChatLine.Color.GREEN, text.isEmpty() ? "(no response)" : text);
+        if (text.isEmpty()) text = "(no response)";
+        log(server).add(ConsoleLog.Kind.OUTPUT, text);
+        reply.accept(ChatLine.from(server, ChatLine.Color.GREEN, text));
+    }
+
+    private void failed(SavedServer server, String reason, Consumer<ChatLine> reply) {
+        log(server).add(ConsoleLog.Kind.FAILURE, reason);
+        reply.accept(ChatLine.from(server, ChatLine.Color.RED, reason));
+    }
+
+    /** Whether the answer to a command is still to come. */
+    public boolean isRunning() {
+        return running.get() > 0;
+    }
+
+    /** What was run on that server since the game started, and its live console. */
+    public ConsoleLog log(SavedServer server) {
+        return logs.computeIfAbsent(server.name().toLowerCase(Locale.ROOT), name -> new ConsoleLog());
     }
 
     /**
@@ -257,7 +288,19 @@ public final class ConsoleService {
         }
         String names = String.join(", ", servers.stream().map(SavedServer::name).toList());
         reply.accept(ChatLine.of(ChatLine.Color.GRAY, "[" + names + "] > " + line));
-        if (!broadcast.run(List.copyOf(servers), line, reply)) reply.accept(TOO_MANY);
+        for (SavedServer server : servers) log(server).add(ConsoleLog.Kind.COMMAND, line);
+        boolean accepted = broadcast.run(List.copyOf(servers), line, new Broadcast.Answers() {
+            @Override
+            public void output(SavedServer server, String output) {
+                answered(server, output, reply);
+            }
+
+            @Override
+            public void failed(SavedServer server, String reason) {
+                ConsoleService.this.failed(server, reason, reply);
+            }
+        });
+        if (!accepted) reply.accept(TOO_MANY);
     }
 
     // --- shortcuts ----------------------------------------------------------------------------
@@ -345,26 +388,78 @@ public final class ConsoleService {
 
     // --- live console -------------------------------------------------------------------------
 
-    /** {@code /sd server console}: turns the live console of the active server on or off. */
+    /** Whether the console of the active server can be followed, and is. */
+    public enum Live {
+        /** RCON has no live console. */
+        UNSUPPORTED,
+        OFF, CONNECTING, ON
+    }
+
+    /** {@code /sd server console}: shows the live console of the active server in chat, or no longer. */
     public synchronized void toggleStream(Consumer<ChatLine> output) {
         if (isStreaming()) {
-            stopStream();
+            stream.setChat(null);
+            if (!watching) stopStream();
             output.accept(ChatLine.info("Live console off"));
             return;
         }
         SavedServer server = config.active();
         if (server == null) {
             output.accept(ChatLine.error("No server selected"));
-        } else if (server.endpoint() instanceof Endpoint.HungerBridge endpoint) {
-            if (!closed) stream = new ConsoleStream(server, endpoint, CONNECT_TIMEOUT_MS, output);
+        } else if (server.endpoint() instanceof Endpoint.HungerBridge) {
+            if (stream != null && !stream.isClosed()) stream.setChat(output);
+            else follow(server, output);
         } else {
             output.accept(ChatLine.error("RCON cannot show the live console. Connect with HungerBridge for that."));
         }
     }
 
-    public boolean isStreaming() {
+    /** Whether the live console is shown in chat. */
+    private boolean isStreaming() {
         ConsoleStream current = stream;
-        return current != null && !current.isClosed();
+        return current != null && !current.isClosed() && current.chat() != null;
+    }
+
+    /**
+     * The console window is open, or no longer: follows the live console of the active server, if it
+     * has one, and connects for the first command.
+     */
+    public synchronized void watch(boolean open) {
+        watching = open;
+        if (!open) {
+            if (!isStreaming()) stopStream();
+            return;
+        }
+        followActive();
+        SavedServer server = config.active();
+        if (server != null && !isConnected()) submit(() -> {
+            try {
+                connected(server);
+            } catch (ConsoleException e) {
+                log(server).add(ConsoleLog.Kind.FAILURE, "Connection failed: " + e.getMessage());
+            }
+        }, rejected -> {});
+    }
+
+    public Live live() {
+        SavedServer server = config.active();
+        if (server == null || !(server.endpoint() instanceof Endpoint.HungerBridge)) return Live.UNSUPPORTED;
+        ConsoleStream current = stream;
+        if (current == null || current.isClosed()) return Live.OFF;
+        return current.isLive() ? Live.ON : Live.CONNECTING;
+    }
+
+    /** Leaves a server that is no longer the active one. The window goes on to the new one; chat does not. */
+    private synchronized void followActive() {
+        SavedServer active = config.active();
+        // Closed: it was refused. Then try again.
+        if (stream != null && (stream.isClosed() || !stream.server.sameConsole(active))) stopStream();
+        if (watching && stream == null && active != null) follow(active, null);
+    }
+
+    private void follow(SavedServer server, Consumer<ChatLine> chat) {
+        if (closed || !(server.endpoint() instanceof Endpoint.HungerBridge endpoint)) return;
+        stream = new ConsoleStream(server, endpoint, CONNECT_TIMEOUT_MS, log(server), chat);
     }
 
     private synchronized void stopStream() {

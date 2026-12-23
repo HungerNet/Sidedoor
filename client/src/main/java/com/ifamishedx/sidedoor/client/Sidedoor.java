@@ -37,6 +37,10 @@ public final class Sidedoor {
      */
     public final KeyMapping toggleKey = new KeyMapping("key.sidedoor.toggle",
             InputConstants.getKey("key.keyboard.f8").getValue(), KeyMapping.Category.MULTIPLAYER);
+    /** Opens the console window. */
+    public final KeyMapping consoleKey = new KeyMapping("key.sidedoor.console",
+            InputConstants.getKey("key.keyboard.f9").getValue(), KeyMapping.Category.MULTIPLAYER);
+    final ConsoleScreen.State consoleState = new ConsoleScreen.State();
 
     private Sidedoor(Path configDirectory) {
         service = new ConsoleService(Config.load(configDirectory, LOGGER), LOGGER, Sidedoor::argumentValues);
@@ -83,9 +87,14 @@ public final class Sidedoor {
         return server == null ? null : server.ip;
     }
 
-    /** Call every tick: reacts to the hotkey. */
+    /** Call every tick: reacts to the hotkeys. */
     public void tick() {
         while (toggleKey.consumeClick()) setConsoleMode(!chatMode.isConsole());
+        while (consoleKey.consumeClick()) openConsole(null);
+    }
+
+    void openConsole(Screen parent) {
+        Compat.setScreen(Minecraft.getInstance(), new ConsoleScreen(this, parent));
     }
 
     void setConsoleMode(boolean console) {

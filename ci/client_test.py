@@ -263,6 +263,38 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     check(True, "a shortcut runs its command")
 
 
+def consoleWindowTest(client: Client, server: Server, open, runs: str, name: str) -> None:
+    """``open``: opens the window."""
+    marker = uuid.uuid4().hex[:8]
+    open()
+    time.sleep(2)
+    for text, keys in ((f"say window-{marker}", ["Return"]), ("", ["Up", "Return"])):
+        start = server.mark()
+        if text:
+            client.write(text)
+            time.sleep(0.5)
+        for key in keys:
+            client.key(key)
+            time.sleep(0.2)
+        server.waitFor(rf"{runs} window-{marker}", 15, start)
+    start = server.mark()
+    client.write(f"execute as {PLAYER[:3]}")
+    time.sleep(1.5)
+    client.screenshot(name)
+    client.key("Tab")
+    time.sleep(0.5)
+    client.write(f" run say tab-{marker}")
+    time.sleep(0.5)
+    client.key("Return")
+    server.waitFor(rf"\] tab-{marker}", 15, start)
+    time.sleep(0.5)
+    client.screenshot(name + "-ran")
+    client.key("F9")
+    time.sleep(1)
+    client.chat("/sd list", r"There are 1 ")
+    check(True, "the console window runs commands, repeats them with Up, completes them with Tab and closes with F9")
+
+
 def hungerBridgeTest(client: Client, server: Server) -> None:
     link = server.pickupLink()
     client.chat(f"/sd server add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
@@ -276,6 +308,7 @@ def hungerBridgeTest(client: Client, server: Server) -> None:
     client.waitFor(rf"\[CHAT\] \[bridge\] \[.*live-{marker}", 15, mark)
     check(True, "the live console appears in chat")
     client.chat("/sd server console", r"\[Sidedoor\] Live console off")
+    consoleWindowTest(client, server, lambda: client.type("/sd console"), r"\[(Not Secure\] \[)?\S+\]", "window-live")
 
     history = (client.workdir / "command_history.txt").read_text()
     check("/sd list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
@@ -289,6 +322,7 @@ def test(client: Client, server: Server, hunger_bridge: bool) -> None:
     client.chat(f"/sd server add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
     check(True, "RCON: connects with a password containing spaces and symbols")
     consoleModeTest(client, server, "survival", r"\[Rcon\]")
+    consoleWindowTest(client, server, lambda: client.key("F9"), r"\[Rcon\]", "window")
     history = (client.workdir / "command_history.txt").read_text()
     check("/sd list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
     if hunger_bridge:

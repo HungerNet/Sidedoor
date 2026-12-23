@@ -215,8 +215,10 @@ class HungerBridgeTest {
         return shown.poll(10, TimeUnit.SECONDS);
     }
 
+    private final ConsoleLog log = new ConsoleLog();
+
     private ConsoleStream stream() {
-        return new ConsoleStream(new SavedServer("lobby", endpoint), endpoint, 2_000,
+        return new ConsoleStream(new SavedServer("lobby", endpoint), endpoint, 2_000, log,
                 line -> shown.add(line.parts().get(0).color() + " " + line.parts().get(0).text()));
     }
 
@@ -245,6 +247,38 @@ class HungerBridgeTest {
             assertFalse(stream.isClosed());
         }
         assertEquals(null, shown.poll(300, TimeUnit.MILLISECONDS), "silent after close");
+    }
+
+    @Test
+    void writesTheLiveConsoleToTheLog() throws Exception {
+        handler = (exchange, request) -> {
+            exchange.sendResponseHeaders(200, 0);
+            String older = "id: e1.3\nevent: log\ndata: {\"seq\":3,\"time\":1000,\"level\":\"INFO\",\"logger\":\"net.minecraft.Foo\","
+                    + "\"message\":\"Done\",\"line\":\"[10:00:00] [Server thread/INFO]: Done\"}\n\n";
+            String plugin = "id: e1.4\nevent: log\ndata: {\"seq\":4,\"time\":2000,\"level\":\"WARN\",\"logger\":\"org.example.Shop\","
+                    + "\"message\":\"Empty\",\"line\":\"[10:00:01] [Server thread/WARN]: [org.example.Shop] Empty\"}\n\n";
+            String text = requests.size() == 1 ? older + plugin + READY + event(5, "ERROR", "broken") : READY + event(6, "INFO", "later");
+            exchange.getResponseBody().write(text.getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            Thread.sleep(20_000);
+        };
+        try (ConsoleStream stream = stream()) {
+            assertEquals("YELLOW [lobby] Live console on", next(), "older lines are not shown in chat");
+            assertEquals("RED [lobby] broken", next());
+            assertTrue(stream.isLive());
+        }
+        assertEquals("GET /server/stream?history=200", requests.get(0));
+        List<ConsoleLog.Entry> entries = log.since(0);
+        assertEquals(new ConsoleLog.Entry(0, 1000, ConsoleLog.Kind.INFO, "", "Done"), entries.get(0));
+        assertEquals(new ConsoleLog.Entry(1, 2000, ConsoleLog.Kind.WARN, "Shop", "Empty"), entries.get(1));
+        assertEquals(ConsoleLog.Kind.ERROR, entries.get(2).kind());
+
+        try (ConsoleStream again = stream()) { // continues instead of repeating the older lines
+            assertEquals("YELLOW [lobby] Live console on", next());
+            assertEquals("GRAY [lobby] later", next());
+        }
+        assertEquals("GET /server/stream", requests.get(1));
+        assertEquals(4, log.since(0).size());
     }
 
     /** Answers like a proxy in front of a server that isn't there: without HungerBridge's header. */

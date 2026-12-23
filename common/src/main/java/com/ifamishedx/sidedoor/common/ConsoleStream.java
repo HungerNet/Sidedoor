@@ -15,8 +15,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Shows a HungerBridge server's console live ({@code GET /server/stream}, server-sent events),
- * from now on. Reconnects by itself and then continues where it stopped.
+ * Follows a HungerBridge server's console ({@code GET /server/stream}, server-sent events) and
+ * writes it to the server's {@link ConsoleLog}, starting with its latest lines. Can show it in chat
+ * too, from now on. Reconnects by itself and then continues where it stopped.
  */
 final class ConsoleStream implements AutoCloseable {
 
@@ -25,6 +26,8 @@ final class ConsoleStream implements AutoCloseable {
     private static final int MAX_RETRY_SECONDS = 30;
     /** More would only push everything else out of the chat. */
     private static final int MAX_LINES_PER_SECOND = 20;
+    /** Older lines to ask for at first. The server keeps the last 1000. */
+    private static final int HISTORY = 200;
 
     /** What the HTTP client's threads hand over: a line, or the end of the response. */
     private sealed interface Event {
@@ -35,20 +38,23 @@ final class ConsoleStream implements AutoCloseable {
 
     final SavedServer server;
     private final Endpoint.HungerBridge endpoint;
-    private final Consumer<ChatLine> output;
+    private final ConsoleLog log;
     private final HttpClient client;
     private final Thread thread;
+    /** Where to show it as well, or {@code null}. */
+    private volatile Consumer<ChatLine> chat;
     private volatile boolean closed;
+    private volatile boolean live;
 
-    private String lastId = "";
     private long second;
     private int shown;
     private int skipped;
 
-    ConsoleStream(SavedServer server, Endpoint.HungerBridge endpoint, int connectTimeoutMs, Consumer<ChatLine> output) {
+    ConsoleStream(SavedServer server, Endpoint.HungerBridge endpoint, int connectTimeoutMs, ConsoleLog log, Consumer<ChatLine> chat) {
         this.server = server;
         this.endpoint = endpoint;
-        this.output = output;
+        this.log = log;
+        this.chat = chat;
         this.client = HungerBridgeConnection.client(connectTimeoutMs);
         this.thread = new Thread(this::run, "Sidedoor live console");
         thread.setDaemon(true);
@@ -59,10 +65,26 @@ final class ConsoleStream implements AutoCloseable {
         return closed;
     }
 
+    /** Whether lines arrive right now, as opposed to connecting. */
+    boolean isLive() {
+        return live;
+    }
+
+    Consumer<ChatLine> chat() {
+        return chat;
+    }
+
+    /** {@code null}: no longer in chat. */
+    void setChat(Consumer<ChatLine> chat) {
+        this.chat = chat;
+        if (chat != null && live) say(ChatLine.Color.YELLOW, "Live console on");
+    }
+
     /** Never blocks. */
     @Override
     public void close() {
         closed = true;
+        live = false;
         client.shutdownNow();
         thread.interrupt();
     }
@@ -89,11 +111,13 @@ final class ConsoleStream implements AutoCloseable {
                         } else if (line.startsWith("event: ")) {
                             type = line.substring(7);
                         } else if (line.startsWith("data: ") && type.equals("log")) {
-                            show(line.substring(6));
-                            lastId = id;
+                            show(line.substring(6), started);
+                            log.setStreamPosition(id);
                         } else if (line.startsWith("data: ") && type.equals("ready")) {
                             JsonObject ready = JsonParser.parseString(line.substring(6)).getAsJsonObject();
-                            if (lastId.isEmpty()) lastId = ready.get("epoch").getAsString() + "." + ready.get("seq").getAsLong();
+                            if (log.streamPosition().isEmpty()) log.setStreamPosition(ready.get("epoch").getAsString() + "." + ready.get("seq").getAsLong());
+                            if (interrupted) log.add(ConsoleLog.Kind.NOTICE, "Live console is back");
+                            live = !closed;
                             if (!started || interrupted) say(ChatLine.Color.YELLOW, started ? "Live console is back" : "Live console on");
                             started = true;
                             interrupted = false;
@@ -102,6 +126,7 @@ final class ConsoleStream implements AutoCloseable {
                     }
                 }
                 request.cancel(true);
+                live = false;
                 if (closed) return;
                 if (end != null && end.response() != null && !(started && isTemporary(end.response().statusCode()))) {
                     HungerBridgeConnection.check(end.response()); // refused: trying again would not help
@@ -109,18 +134,27 @@ final class ConsoleStream implements AutoCloseable {
                 if (!started && end != null && end.failure() != null) {
                     throw HungerBridgeConnection.failure(endpoint.url(), end.failure(), "");
                 }
-                if (!interrupted) say(ChatLine.Color.RED, "Live console interrupted; reconnecting...");
+                if (!interrupted) {
+                    log.add(ConsoleLog.Kind.NOTICE, "Live console interrupted; reconnecting...");
+                    say(ChatLine.Color.RED, "Live console interrupted; reconnecting...");
+                }
                 interrupted = true;
                 TimeUnit.SECONDS.sleep(wait);
                 wait = Math.min(MAX_RETRY_SECONDS, wait * 2);
             }
         } catch (ConsoleException e) {
-            if (!closed) say(ChatLine.Color.RED, "Live console off: " + e.getMessage());
+            stopped(e.getMessage());
         } catch (InterruptedException | IllegalStateException | com.google.gson.JsonParseException | NullPointerException e) {
-            if (!closed) say(ChatLine.Color.RED, "Live console off: the server sent something unexpected");
+            stopped("the server sent something unexpected");
         } finally {
             close();
         }
+    }
+
+    private void stopped(String reason) {
+        if (closed) return;
+        log.add(ConsoleLog.Kind.FAILURE, "Live console off: " + reason);
+        say(ChatLine.Color.RED, "Live console off: " + reason);
     }
 
     /** What a proxy in front of HungerBridge answers while the server restarts, or too many requests. */
@@ -129,8 +163,9 @@ final class ConsoleStream implements AutoCloseable {
     }
 
     private CompletableFuture<?> request(BlockingQueue<Event> events) {
-        HttpRequest.Builder request = HungerBridgeConnection.signed(endpoint, "GET", "/server/stream", "", null);
-        if (!lastId.isEmpty()) request.header("Last-Event-ID", lastId);
+        String position = log.streamPosition();
+        HttpRequest.Builder request = HungerBridgeConnection.signed(endpoint, "GET", "/server/stream", position.isEmpty() ? "?history=" + HISTORY : "", null);
+        if (!position.isEmpty()) request.header("Last-Event-ID", position);
         return client.sendAsync(request.build(), info -> info.statusCode() != 200
                         ? HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8)
                         : HttpResponse.BodySubscribers.fromLineSubscriber(new Lines(events), lines -> "", StandardCharsets.UTF_8, null))
@@ -138,8 +173,35 @@ final class ConsoleStream implements AutoCloseable {
                         failure instanceof java.util.concurrent.CompletionException ? failure.getCause() : failure)));
     }
 
-    private void show(String data) {
+    /** {@code now}: not one of the older lines, which would only fill the chat. */
+    private void show(String data, boolean now) {
         JsonObject event = JsonParser.parseString(data).getAsJsonObject();
+        String level = event.has("level") ? event.get("level").getAsString() : "";
+        String line = event.get("line").getAsString();
+        record(event, level, line);
+        if (now && chat != null) showInChat(level, line);
+    }
+
+    private void record(JsonObject event, String level, String line) {
+        ConsoleLog.Kind kind = switch (level) {
+            case "WARN" -> ConsoleLog.Kind.WARN;
+            case "ERROR", "FATAL" -> ConsoleLog.Kind.ERROR;
+            default -> ConsoleLog.Kind.INFO;
+        };
+        long time = event.has("time") ? event.get("time").getAsLong() : System.currentTimeMillis();
+        // The line starts with time, thread and level, and names the logger unless it is one of Minecraft's.
+        String logger = event.has("logger") ? event.get("logger").getAsString() : "";
+        int start = line.indexOf("]: ");
+        String text = event.has("message") && start >= 0 ? line.substring(start + 3) : line;
+        String source = "";
+        if (!logger.isEmpty() && text.startsWith("[" + logger + "] ")) {
+            text = text.substring(logger.length() + 3);
+            source = logger.substring(logger.lastIndexOf('.') + 1);
+        }
+        log.add(time, kind, source, text);
+    }
+
+    private void showInChat(String level, String line) {
         long now = System.nanoTime() / 1_000_000_000;
         if (now != second) {
             if (skipped > 0) say(ChatLine.Color.YELLOW, "(" + skipped + " lines skipped)");
@@ -151,16 +213,16 @@ final class ConsoleStream implements AutoCloseable {
             skipped++;
             return;
         }
-        String level = event.has("level") ? event.get("level").getAsString() : "";
         say(switch (level) {
             case "WARN" -> ChatLine.Color.YELLOW;
             case "ERROR", "FATAL" -> ChatLine.Color.RED;
             default -> ChatLine.Color.GRAY;
-        }, event.get("line").getAsString());
+        }, line);
     }
 
     private void say(ChatLine.Color color, String text) {
-        output.accept(ChatLine.from(server, color, text));
+        Consumer<ChatLine> output = chat;
+        if (output != null) output.accept(ChatLine.from(server, color, text));
     }
 
     private record Lines(BlockingQueue<Event> events) implements Flow.Subscriber<String> {

@@ -85,9 +85,13 @@ final class ServerListScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Mode indicator: " + (config.indicator() ? "ON" : "OFF")), button -> {
             if (!config.setIndicator(!config.indicator())) showStatus(ChatLine.error("Could not save the change (see the log)"));
             rebuildWidgets();
-        }).bounds(left, y + 24, 153, 20).build());
+        }).bounds(left, y + 24, 116, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Console"), button -> {
+            if (parent instanceof ConsoleScreen) onClose();
+            else mod.openConsole(this);
+        }).bounds(left + 120, y + 24, 93, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .bounds(left + 157, y + 24, 153, 20).build());
+                .bounds(left + 217, y + 24, 93, 20).build());
     }
 
     /** Placed by hand: whether the widget itself centers its text depends on the Minecraft version. */

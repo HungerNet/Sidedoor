@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0-beta.6
+
+### New
+* **Console window**: press F9 (can be changed in the controls) or type `/sd console`.
+  * Shows the server's console live with HungerBridge, and your commands and their output with RCON.
+  * Search, filters for warnings and errors, and long stack traces folded.
+  * A command line with completion and history.
+  * Switch servers and run shortcuts with a click.
+  * Select lines and copy them.
+
 ## 2.0-beta.5
 
 ### Changed

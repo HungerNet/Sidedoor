@@ -16,8 +16,8 @@ common/                 core without Minecraft or loader code, + tests
   HelpCompleter         Tab completion from the server's help command
   Config                sidedoor.json: saved servers and settings
 client/                 sources only: Minecraft code for both loaders
-  src/                  commands, screens, indicator, mixins
-  <era>/                Compat: the calls that differ between eras
+  src/                  commands, screens, console window, indicator, mixins
+  <era>/                Compat and Layer: the calls that differ between eras
 fabric/
   fabric.mod.json       root Fabric mod "sidedoor" (nests the runtimes below)
   src/                  entry point and Mod Menu integration
@@ -47,7 +47,10 @@ Sidedoor-<version>.jar
 * **NeoForge** cannot choose nested jars by Minecraft version. So `neoforge/variant.gradle` moves
   the sources of each era into a package of its own, `SidedoorNeoForge` starts the right one by
   reflection, and `EraMixinPlugin` activates only its mixins.
-* The screens use nothing but plain widgets: how a screen draws changed in almost every version.
+* The settings screens use nothing but plain widgets: how a screen draws changed in almost every version.
+  The console window draws itself, but only through `Canvas`, which `Compat` implements for each era.
+* Look keys and mouse buttons up by name (`InputConstants.getKey`). Their numbers changed in 26.3, and
+  the compiler copies constants into the jar.
 
 ## Building
 

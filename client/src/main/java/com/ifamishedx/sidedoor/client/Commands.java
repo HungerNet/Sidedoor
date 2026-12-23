@@ -77,6 +77,7 @@ final class Commands<S> {
                     Minecraft client = Minecraft.getInstance();
                     client.schedule(() -> Compat.setScreen(client, mod.settingsScreen(null)));
                 })))
+                .then(literal("console").executes(run(context -> Minecraft.getInstance().schedule(() -> mod.openConsole(null)))))
                 .then(literal("server")
                         .executes(run(context -> service.help(mod.chatMode.isConsole()).forEach(Sidedoor::show)))
                         .then(literal("list").executes(run(context -> service.list().forEach(Sidedoor::show))))

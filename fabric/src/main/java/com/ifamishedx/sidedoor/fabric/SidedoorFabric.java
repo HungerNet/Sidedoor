@@ -22,6 +22,7 @@ public final class SidedoorFabric implements ClientModInitializer {
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !mod.interceptChat(message));
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> mod.joinedServer());
         Keys.register(mod.toggleKey);
+        Keys.register(mod.consoleKey);
         ClientTickEvents.END_CLIENT_TICK.register(client -> mod.tick());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mod.stop());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT,

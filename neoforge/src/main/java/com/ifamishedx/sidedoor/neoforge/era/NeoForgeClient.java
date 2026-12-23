@@ -24,7 +24,10 @@ public final class NeoForgeClient {
             if (mod.interceptChat(event.getMessage())) event.setCanceled(true);
         });
         bus.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> mod.joinedServer());
-        modBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(mod.toggleKey));
+        modBus.addListener(RegisterKeyMappingsEvent.class, event -> {
+            event.register(mod.toggleKey);
+            event.register(mod.consoleKey);
+        });
         bus.addListener(ClientTickEvent.Post.class, event -> mod.tick());
         bus.addListener(GameShuttingDownEvent.class, event -> mod.stop());
         IndicatorLayer.register(modBus);

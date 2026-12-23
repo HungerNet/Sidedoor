@@ -10,7 +10,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
 /**
  * Runs one command on several servers at the same time, each over a connection of its own that is
@@ -18,6 +17,13 @@ import java.util.function.Consumer;
  * the order they were entered.
  */
 final class Broadcast implements AutoCloseable {
+
+    /** What to do with the result; called from any thread. */
+    interface Answers {
+        void output(SavedServer server, String output);
+
+        void failed(SavedServer server, String reason);
+    }
 
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
@@ -36,19 +42,19 @@ final class Broadcast implements AutoCloseable {
     }
 
     /** {@code false} if too many commands are waiting already. */
-    boolean run(List<SavedServer> servers, String command, Consumer<ChatLine> reply) {
+    boolean run(List<SavedServer> servers, String command, Answers answers) {
         try {
-            worker.execute(() -> runNow(servers, command, reply));
+            worker.execute(() -> runNow(servers, command, answers));
             return true;
         } catch (RejectedExecutionException e) {
             return closed;
         }
     }
 
-    private void runNow(List<SavedServer> servers, String command, Consumer<ChatLine> reply) {
+    private void runNow(List<SavedServer> servers, String command, Answers answers) {
         List<Thread> threads = new ArrayList<>();
         for (SavedServer server : servers) {
-            threads.add(Thread.ofVirtual().name("Sidedoor " + server.name()).start(() -> reply.accept(runOn(server, command))));
+            threads.add(Thread.ofVirtual().name("Sidedoor " + server.name()).start(() -> runOn(server, command, answers)));
         }
         try {
             for (Thread thread : threads) thread.join();
@@ -57,16 +63,16 @@ final class Broadcast implements AutoCloseable {
         }
     }
 
-    private ChatLine runOn(SavedServer server, String command) {
+    private void runOn(SavedServer server, String command, Answers answers) {
         Connection connection = null;
         try {
             connection = server.endpoint().connect(connectTimeoutMs, readTimeoutMs);
             open.add(connection);
             if (closed) connection.close(); // close() ran while connecting
-            return ConsoleService.output(server, connection.execute(command));
+            answers.output(server, connection.execute(command));
         } catch (ConsoleException e) {
             logger.warn("Command on {} failed: {}", server.name(), e.getMessage());
-            return ChatLine.from(server, ChatLine.Color.RED, e.getMessage());
+            answers.failed(server, e.getMessage());
         } finally {
             if (connection != null) {
                 open.remove(connection);

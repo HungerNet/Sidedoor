@@ -1,9 +1,10 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped. Betas are normal releases too.
-run: true
-version: "2.0-beta.5"
+run: false
+version: "2.0-beta.6"
 description: |
-  The command /bdc is now /sd, with the same words after it. /ac stays.
+  New: a console window. Press F9 or type /sd console for the server's live console with search,
+  filters, a command line with completion, and your servers and shortcuts to click on.
 
   One universal jar for Fabric and NeoForge clients on Minecraft 1.21.11, 26.1.2, 26.2, 26.3,
   26.4 and 26.4.1. See CHANGELOG.md.

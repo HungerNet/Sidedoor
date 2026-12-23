@@ -2,7 +2,7 @@
 
 # Sidedoor
 
-Use a Minecraft server's console from chat. A client-side mod for **Fabric** and **NeoForge** that
+Use a Minecraft server's console from chat or its own window. A client-side mod for **Fabric** and **NeoForge** that
 connects over **RCON** or [**HungerBridge**](https://github.com/HungerNet/HungerBridge).
 Formerly *RCON Client*.
 
@@ -12,9 +12,12 @@ Formerly *RCON Client*.
   you join a Minecraft server
 * **Several servers at once**: run a command on some or all of them
 * **Shortcuts** for commands you use often, and a **hotkey** (F8) for console mode
-* **Live console** in chat (HungerBridge)
+* **Console window** (F9) with search, filters, history and your servers and shortcuts a click away
+* **Live console**, in the window or in chat (HungerBridge)
 
 ![Console mode: commands and their output in chat, the mode indicator, and suggestions for the gamemode command](docs/console-mode.png)
+
+![Console window: servers and shortcuts on the left, the live console, and suggestions above the command line](docs/console-window.png)
 
 ## Installing
 
@@ -90,6 +93,24 @@ Join the Minecraft server and type `/sd server link survival`. From then on, joi
 address switches to the console `survival`, so a command does not end up on the wrong server. On a
 Minecraft server without a link, nothing changes. The settings screen has the address too.
 
+## The console window
+
+Open it with **F9**, `/sd console`, or the *Console* button in the settings. With HungerBridge it shows
+the server's console live, starting with its latest 200 lines. RCON has no live console, so there you
+see the commands you ran and their output.
+
+| | |
+|---|---|
+| **Tab** | Complete the command. Up and Down choose, Esc closes the list |
+| **Up, Down** | Commands you ran before |
+| **Ctrl+F** | Search. The buttons next to it show only warnings or errors |
+| **Page Up, Page Down**, mouse wheel | Scroll |
+| Click or drag, then **Ctrl+C** | Select and copy lines |
+| **Esc**, F9 | Close |
+
+Click a server to switch to it, or a shortcut to run it. What the window shows is kept until you close
+the game, the latest 2000 entries of each server, and never written to disk.
+
 ## Commands
 
 | Command | What it does |
@@ -99,6 +120,7 @@ Minecraft server without a link, nothing changes. The settings screen has the ad
 | `/ac` | Back to normal chat |
 | `/ac <message>` | Send one normal chat message, also while in console mode |
 | **F8** | Console mode on or off. Change the key in *Options > Controls*, under *Multiplayer* |
+| `/sd console` | Open the console window. Or press **F9**, which you can change in the same place |
 | `/sd on <servers> <command>` | Run a command on several servers: names with commas in between (`survival,lobby`), or `all` |
 | `/sd run <shortcut> [servers]` | Run a shortcut, on the server in use or on those given |
 | `/sd shortcut` | List the shortcuts |
@@ -113,9 +135,9 @@ Minecraft server without a link, nothing changes. The settings screen has the ad
 | `/sd server remove <name>` | Forget a saved server |
 | `/sd server link <name>` | Pick that server whenever you join the Minecraft server you are on now |
 | `/sd server unlink <name>` | No longer pick it automatically |
-| `/sd server console` | Live console on or off (HungerBridge only) |
+| `/sd server console` | Live console in chat on or off (HungerBridge only) |
 
-The words `on`, `run`, `shortcut`, `server` and `settings` after `/sd` belong to the mod. If your
+The words `console`, `on`, `run`, `shortcut`, `server` and `settings` after `/sd` belong to the mod. If your
 server has a console command that starts with one of them, run it in console mode.
 
 **Good to know**
@@ -127,7 +149,7 @@ server has a console command that starts with one of them, run it in console mod
   not every value: it proposes player names, game modes, and item, block, entity and effect IDs.
 * `/sd on` and shortcuts with servers wait until every server has answered (or cannot be reached)
   before the next one starts. If one of the names is wrong, the command runs on none.
-* The live console shows at most 20 lines per second and says how many it skipped.
+* In chat, the live console shows at most 20 lines per second and says how many it skipped.
 
 ## Security
 

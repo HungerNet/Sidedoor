@@ -14,15 +14,6 @@ public final class Indicator {
     private static final int BACKGROUND = 0x90000000;
     private static final int DOT_SIZE = 5;
 
-    /** The drawing calls, whose class differs between Minecraft versions. */
-    interface Canvas {
-        int height();
-
-        void fill(int left, int top, int right, int bottom, int color);
-
-        void text(Font font, Component text, int x, int y, int color);
-    }
-
     static void draw(Canvas canvas) {
         Sidedoor mod = Sidedoor.get();
         String text = mod == null ? null : mod.indicatorText();

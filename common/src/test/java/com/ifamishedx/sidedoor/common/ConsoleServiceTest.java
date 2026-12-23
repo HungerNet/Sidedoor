@@ -59,6 +59,57 @@ class ConsoleServiceTest {
         assertTrue(next().startsWith("RED [Sidedoor] No server selected"));
     }
 
+    private List<String> logged(String name) {
+        return service.log(service.config().servers().stream().filter(server -> server.name().equals(name)).findFirst().orElseThrow())
+                .since(0).stream().map(entry -> entry.kind() + " " + entry.text()).toList();
+    }
+
+    @Test
+    void keepsALogPerServer() throws Exception {
+        try (FakeRconServer server = new FakeRconServer(c -> "ran " + c)) {
+            configured(server);
+            service.config().put("other", new SavedServer("other", new Endpoint.Rcon("127.0.0.1", 1, "x")));
+            service.run("list", this::reply);
+            next();
+            next();
+            assertEquals(List.of("COMMAND list", "OUTPUT ran list"), logged("test"));
+            while (service.isRunning()) Thread.sleep(10);
+            assertEquals(List.of(), logged("other"));
+            service.runOn("all", "seed", this::reply);
+            while (logged("test").size() < 4 || logged("other").size() < 2) Thread.sleep(10);
+            assertTrue(logged("test").containsAll(List.of("COMMAND seed", "OUTPUT ran seed")));
+            assertEquals("COMMAND seed", logged("other").get(0));
+            assertTrue(logged("other").get(1).startsWith("FAILURE Could not connect"));
+        }
+    }
+
+    @Test
+    void openWindowConnects() throws Exception {
+        try (FakeRconServer server = new FakeRconServer(c -> "")) {
+            service();
+            service.config().put("test", server("test", server));
+            service.config().setActive("test");
+            assertFalse(service.isConnected());
+            service.watch(true);
+            while (!service.isConnected()) Thread.sleep(10);
+            assertEquals(ConsoleService.Live.UNSUPPORTED, service.live());
+            service.watch(false);
+        }
+    }
+
+    @Test
+    void logForgetsTheOldestEntries() {
+        ConsoleLog log = new ConsoleLog();
+        for (int i = 0; i < ConsoleLog.MAX_ENTRIES + 5; i++) log.add(ConsoleLog.Kind.OUTPUT, "line " + i);
+        assertEquals(5, log.first());
+        assertEquals(ConsoleLog.MAX_ENTRIES, log.since(0).size());
+        assertEquals(List.of("line 2004"), log.since(2004).stream().map(ConsoleLog.Entry::text).toList());
+        log.clear();
+        assertEquals(2005, log.first());
+        log.add(ConsoleLog.Kind.OUTPUT, "a\tb\r\n");
+        assertEquals("a    b", log.since(2005).get(0).text());
+    }
+
     @Test
     void echoesCommandAndShowsOutput() throws Exception {
         try (FakeRconServer server = new FakeRconServer(c -> c.equals("quiet") ? "" : "There are 0 players\n")) {

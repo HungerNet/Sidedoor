@@ -13,6 +13,7 @@ import net.minecraft.commands.suggestions.AskServer;
 import net.minecraft.commands.suggestions.SerializableCustomSuggestion;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -59,7 +60,11 @@ public final class Compat {
     }
 
     public static void drawIndicator(GuiGraphicsExtractor graphics) {
-        Indicator.draw(new Indicator.Canvas() {
+        Indicator.draw(canvas(graphics));
+    }
+
+    static Canvas canvas(GuiGraphicsExtractor graphics) {
+        return new Canvas() {
             @Override
             public int height() {
                 return graphics.guiHeight();
@@ -71,10 +76,45 @@ public final class Compat {
             }
 
             @Override
+            public void gradient(int left, int top, int right, int bottom, int topColor, int bottomColor) {
+                graphics.fillGradient(left, top, right, bottom, topColor, bottomColor);
+            }
+
+            @Override
             public void text(Font font, Component text, int x, int y, int color) {
                 graphics.text(font, text, x, y, color);
             }
-        });
+
+            @Override
+            public void plainText(Font font, FormattedCharSequence text, int x, int y, int color) {
+                graphics.text(font, text, x, y, color, false);
+            }
+
+            @Override
+            public void clip(int left, int top, int right, int bottom) {
+                graphics.enableScissor(left, top, right, bottom);
+            }
+
+            @Override
+            public void unclip() {
+                graphics.disableScissor();
+            }
+
+            @Override
+            public void push(float x, float y, float scale) {
+                graphics.pose().pushMatrix().translate(x, y).scale(scale);
+            }
+
+            @Override
+            public void pop() {
+                graphics.pose().popMatrix();
+            }
+
+            @Override
+            public void raise() {
+                graphics.nextStratum();
+            }
+        };
     }
 
     private Compat() {}
