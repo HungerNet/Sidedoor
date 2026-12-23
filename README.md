@@ -16,7 +16,7 @@ Formerly *RCON Client*.
 1. Download `Sidedoor-<version>.jar` from the [releases](https://github.com/HungerNet/Sidedoor/releases).
 2. Put it into the `mods/` folder of your **client**. On Fabric, add
    [Fabric API](https://modrinth.com/mod/fabric-api) too.
-3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/rc list`.
+3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/bdc list`.
 
 The Minecraft server needs no mod: RCON is part of Minecraft, and HungerBridge is a server plugin
 or mod of its own.
@@ -36,7 +36,7 @@ or mod of its own.
 
 ## Adding a server
 
-Use the settings screen (mod list, or `/rcon config`), or a command as below.
+Use the settings screen (mod list, or `/bdc settings`), or a command as below.
 
 ### RCON
 
@@ -44,7 +44,7 @@ Set `enable-rcon=true` and `rcon.password` in the server's `server.properties`, 
 then type in chat:
 
 ```
-/rcon add survival rcon example.com 25575 my password
+/bdc server add survival rcon example.com 25575 my password
 ```
 
 ### HungerBridge
@@ -72,7 +72,7 @@ hb token create my-name console
 It prints a pickup path that works once, for five minutes. Put the server's address in front of it:
 
 ```
-/rcon add survival hungerbridge http://example.com:1913/pickup/...?passkey=...
+/bdc server add survival hungerbridge http://example.com:1913/pickup/...?passkey=...
 ```
 
 By default HungerBridge accepts connections only from its own machine. To reach it from elsewhere,
@@ -83,21 +83,21 @@ the server.
 
 | Command | What it does |
 |---|---|
-| `/rc` | Console mode: what you type in chat runs as a console command. Anything with a `/` still runs as yourself |
-| `/rc <command>` | Run one console command |
+| `/bdc` | Console mode: what you type in chat runs as a console command. Anything with a `/` still runs as yourself |
+| `/bdc <command>` | Run one console command |
 | `/ac` | Back to normal chat |
 | `/ac <message>` | Send one normal chat message, also while in console mode |
-| `/rcon` | Help, connection status and current mode |
-| `/rcon list` | Saved servers |
-| `/rcon use <name>` | Switch to a saved server |
-| `/rcon add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
-| `/rcon add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
-| `/rcon remove <name>` | Forget a saved server |
-| `/rcon console` | Live console on or off (HungerBridge only) |
-| `/rcon config` | Open the settings |
+| `/bdc settings` | Open the settings |
+| `/bdc server` | Help, connection status and current mode |
+| `/bdc server list` | Saved servers |
+| `/bdc server use <name>` | Switch to a saved server |
+| `/bdc server add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
+| `/bdc server add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
+| `/bdc server remove <name>` | Forget a saved server |
+| `/bdc server console` | Live console on or off (HungerBridge only) |
 
-`/rcon parameter <host> <port> <password>` from RCON Client still works; it saves the server as
-`default`.
+`/bdc server` and `/bdc settings` belong to the mod. If your server has a console command that starts
+with one of these words, run it in console mode.
 
 **Good to know**
 
@@ -122,6 +122,9 @@ the server.
 
 Remove the old jar. The server saved in `config/rconclient.properties` is imported as `default`;
 the old file is left as it is and no longer used, so you can delete it.
+
+`/rc` and `/rcon` are now `/bdc` and `/bdc server`. The mod no longer knows the old commands, so
+Minecraft sends them to the server you are playing on. Do not type a password after them.
 
 ## Problems and ideas
 

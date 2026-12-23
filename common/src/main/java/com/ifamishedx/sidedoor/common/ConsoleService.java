@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Everything the commands and screens do that does not depend on Minecraft. Network I/O runs on
@@ -23,6 +24,8 @@ public final class ConsoleService {
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 10_000;
     private static final int MAX_QUEUED = 64;
+    /** Also those of older versions: someone may still type them out of habit. */
+    private static final Pattern SECRET_COMMAND = Pattern.compile("^/(bdc\\s+server\\s+add|rcon\\s+(add|parameter))\\s+\\S");
     /** How long completion rests after a failure, so typing does not hammer a server that is down. */
     private static final long COMPLETION_PAUSE_NANOS = TimeUnit.SECONDS.toNanos(30);
     /** Commands can change while connected (a reload), so what completion learned expires. */
@@ -148,7 +151,7 @@ public final class ConsoleService {
     }
 
     private static ChatLine unknown(String name) {
-        return ChatLine.error("There is no server called " + name + ". See /rcon list");
+        return ChatLine.error("There is no server called " + name + ". See /bdc server list");
     }
 
     private static void reportSaved(boolean saved, Consumer<ChatLine> reply) {
@@ -157,14 +160,14 @@ public final class ConsoleService {
 
     // --- commands -----------------------------------------------------------------------------
 
-    /** {@code /rc <command>} and chat in console mode: runs one command and replies with its output. */
+    /** {@code /bdc <command>} and chat in console mode: runs one command and replies with its output. */
     public void run(String command, Consumer<ChatLine> reply) {
         String line = command.strip();
         if (line.isEmpty()) return;
         // Decided now, not when the worker gets to it: the player may switch servers in between.
         SavedServer server = config.active();
         if (server == null) {
-            reply.accept(ChatLine.error("No server selected. Use /rcon to see how to add one."));
+            reply.accept(ChatLine.error("No server selected. Use /bdc server to see how to add one."));
             return;
         }
         reply.accept(ChatLine.from(server, ChatLine.Color.GRAY, "> " + line));
@@ -221,7 +224,7 @@ public final class ConsoleService {
 
     // --- live console -------------------------------------------------------------------------
 
-    /** {@code /rcon console}: turns the live console of the active server on or off. */
+    /** {@code /bdc server console}: turns the live console of the active server on or off. */
     public synchronized void toggleStream(Consumer<ChatLine> output) {
         if (isStreaming()) {
             stopStream();
@@ -257,7 +260,7 @@ public final class ConsoleService {
         return current != null && !current.connection.isClosed() && current.server.equals(config.active());
     }
 
-    /** {@code /rcon}: usage, connection status and the caller's chat mode. */
+    /** {@code /bdc server}: usage, connection status and the caller's chat mode. */
     public List<ChatLine> help(boolean consoleMode) {
         SavedServer server = config.active();
         boolean connected = isConnected();
@@ -265,15 +268,15 @@ public final class ConsoleService {
                 : (connected ? "Connected to " : "Not connected to ") + describe(server);
         return List.of(
                 ChatLine.of(ChatLine.Color.GOLD, "--- Sidedoor ---"),
-                usage("/rc [command]", "console chat mode, or run one command"),
+                usage("/bdc [command]", "console chat mode, or run one command"),
                 usage("/ac [message]", "normal chat mode, or send one message"),
-                usage("/rcon list", "saved servers"),
-                usage("/rcon use <name>", "switch to a saved server"),
-                usage("/rcon add <name> rcon <host> <port> <password>", "add an RCON server"),
-                usage("/rcon add <name> hungerbridge <pickup link>", "add a HungerBridge server"),
-                usage("/rcon remove <name>", "forget a server"),
-                usage("/rcon console", "live console on or off (HungerBridge)"),
-                usage("/rcon config", "open the settings"),
+                usage("/bdc server list", "saved servers"),
+                usage("/bdc server use <name>", "switch to a saved server"),
+                usage("/bdc server add <name> rcon <host> <port> <password>", "add an RCON server"),
+                usage("/bdc server add <name> hungerbridge <pickup link>", "add a HungerBridge server"),
+                usage("/bdc server remove <name>", "forget a server"),
+                usage("/bdc server console", "live console on or off (HungerBridge)"),
+                usage("/bdc settings", "open the settings"),
                 ChatLine.of(ChatLine.Color.AQUA, "Status: ").and(connected ? ChatLine.Color.GREEN : ChatLine.Color.RED, status),
                 ChatLine.of(ChatLine.Color.AQUA, "Mode: ")
                         .and(ChatLine.Color.WHITE, consoleMode ? "chat goes to the console" : "normal chat"));
@@ -283,10 +286,10 @@ public final class ConsoleService {
         return ChatLine.of(ChatLine.Color.YELLOW, command).and(ChatLine.Color.GRAY, " - " + description);
     }
 
-    /** {@code /rcon list} */
+    /** {@code /bdc server list} */
     public List<ChatLine> list() {
         List<SavedServer> servers = config.servers();
-        if (servers.isEmpty()) return List.of(ChatLine.info("No saved servers. Use /rcon to see how to add one."));
+        if (servers.isEmpty()) return List.of(ChatLine.info("No saved servers. Use /bdc server to see how to add one."));
         SavedServer active = config.active();
         List<ChatLine> lines = new ArrayList<>();
         lines.add(ChatLine.info("Saved servers:"));
@@ -304,8 +307,7 @@ public final class ConsoleService {
 
     /** Whether a typed command contains a password or token and must not be written to disk. */
     public static boolean containsSecret(String command) {
-        String[] words = command.strip().split("\\s+", 3);
-        return words.length == 3 && words[0].equals("/rcon") && (words[1].equals("add") || words[1].equals("parameter"));
+        return SECRET_COMMAND.matcher(command.strip()).find();
     }
 
     /** Stops for good. Never blocks: closing a connection aborts a request in progress. */

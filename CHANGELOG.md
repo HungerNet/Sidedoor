@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0-beta.3
+
+### Changed
+* **`/rc` and `/rcon` are now `/bdc`.** `/ac` stays.
+  * `/rc` and `/rc <command>` are `/bdc` and `/bdc <command>`.
+  * `/rcon` with `list`, `use`, `add`, `remove` and `console` is `/bdc server` with the same words.
+  * `/rcon config` is `/bdc settings`.
+  * `/rcon parameter`, from RCON Client 1.0.0, is gone. Use `/bdc server add <name> rcon`.
+
 ## 2.0-beta.2
 
 ### Fixed

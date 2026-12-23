@@ -23,7 +23,7 @@ import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
 import static com.mojang.brigadier.arguments.StringArgumentType.string;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
 
-/** The client-side commands {@code /rcon}, {@code /rc} and {@code /ac}, for any loader's source type. */
+/** The client-side commands {@code /bdc} and {@code /ac}, for any loader's source type. */
 final class Commands<S> {
 
     private final Sidedoor mod;
@@ -42,29 +42,9 @@ final class Commands<S> {
             return builder.buildFuture();
         });
 
-        dispatcher.register(literal("rcon")
-                .executes(run(context -> service.help(mod.chatMode.isConsole()).forEach(Sidedoor::show)))
-                .then(literal("list").executes(run(context -> service.list().forEach(Sidedoor::show))))
-                .then(literal("use").then(argument("name", word()).suggests(savedServers)
-                        .executes(run(context -> service.use(getString(context, "name"), Sidedoor::show)))))
-                .then(literal("remove").then(argument("name", word()).suggests(savedServers)
-                        .executes(run(context -> service.remove(getString(context, "name"), Sidedoor::show)))))
-                .then(literal("console").executes(run(context -> service.toggleStream(Sidedoor::show))))
-                // Later: the chat screen closes itself after the command, and would close the settings instead.
-                .then(literal("config").executes(run(context -> {
-                    Minecraft client = Minecraft.getInstance();
-                    client.schedule(() -> Compat.setScreen(client, mod.settingsScreen(null)));
-                })))
-                .then(literal("add").then(argument("name", word())
-                        // The host may be quoted (IPv6: "::1"). The password is the rest of the line, so it can
-                        // contain any character; a "word" argument allows only letters, digits and _ - . +
-                        .then(literal("rcon").then(rconArguments(context -> getString(context, "name"))))
-                        .then(literal("hungerbridge").then(argument("pickup link", greedyString())
-                                .executes(run(context -> addHungerBridge(getString(context, "name"), getString(context, "pickup link"))))))))
-                // The command of RCON Client 1.x
-                .then(literal("parameter").then(rconArguments(context -> "default"))));
-
-        dispatcher.register(literal("rc")
+        // A word after /bdc that is not one of ours is a console command, so only two words are taken:
+        // "server" and "settings". Console mode runs even those.
+        dispatcher.register(literal("bdc")
                 .executes(run(context -> {
                     mod.chatMode.setConsole(true);
                     SavedServer server = service.config().active();
@@ -73,7 +53,24 @@ final class Commands<S> {
                 }))
                 .then(argument("command", greedyString())
                         .suggests(Compat.suggestions(mod::suggest))
-                        .executes(run(context -> service.run(getString(context, "command"), Sidedoor::show)))));
+                        .executes(run(context -> service.run(getString(context, "command"), Sidedoor::show))))
+                // Later: the chat screen closes itself after the command, and would close the settings instead.
+                .then(literal("settings").executes(run(context -> {
+                    Minecraft client = Minecraft.getInstance();
+                    client.schedule(() -> Compat.setScreen(client, mod.settingsScreen(null)));
+                })))
+                .then(literal("server")
+                        .executes(run(context -> service.help(mod.chatMode.isConsole()).forEach(Sidedoor::show)))
+                        .then(literal("list").executes(run(context -> service.list().forEach(Sidedoor::show))))
+                        .then(literal("use").then(argument("name", word()).suggests(savedServers)
+                                .executes(run(context -> service.use(getString(context, "name"), Sidedoor::show)))))
+                        .then(literal("remove").then(argument("name", word()).suggests(savedServers)
+                                .executes(run(context -> service.remove(getString(context, "name"), Sidedoor::show)))))
+                        .then(literal("console").executes(run(context -> service.toggleStream(Sidedoor::show))))
+                        .then(literal("add").then(argument("name", word())
+                                .then(literal("rcon").then(rconArguments()))
+                                .then(literal("hungerbridge").then(argument("pickup link", greedyString())
+                                        .executes(run(context -> addHungerBridge(getString(context, "name"), getString(context, "pickup link"))))))))));
 
         dispatcher.register(literal("ac")
                 .executes(run(context -> {
@@ -88,9 +85,13 @@ final class Commands<S> {
                         }))));
     }
 
-    private RequiredArgumentBuilder<S, String> rconArguments(java.util.function.Function<CommandContext<S>, String> name) {
+    /**
+     * The host may be quoted (IPv6: "::1"). The password is the rest of the line, so it can contain
+     * any character; a "word" argument allows only letters, digits and _ - . +
+     */
+    private RequiredArgumentBuilder<S, String> rconArguments() {
         return argument("host", string()).then(argument("port", integer(1, 65535)).then(argument("password", greedyString())
-                .executes(run(context -> add(name.apply(context), () -> new Endpoint.Rcon(
+                .executes(run(context -> add(getString(context, "name"), () -> new Endpoint.Rcon(
                         getString(context, "host"), getInteger(context, "port"), getString(context, "password")))))));
     }
 

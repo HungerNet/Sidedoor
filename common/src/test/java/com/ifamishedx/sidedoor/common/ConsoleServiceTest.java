@@ -177,10 +177,11 @@ class ConsoleServiceTest {
 
     @Test
     void recognizesCommandsWithSecrets() {
-        for (String secret : List.of("/rcon parameter host 1 pw", "/rcon add a rcon host 1 pw", "/rcon  add a hungerbridge http://x")) {
+        for (String secret : List.of("/bdc server add a rcon host 1 pw", "/bdc  server  add a hungerbridge http://x",
+                "/rcon add a rcon host 1 pw", "/rcon parameter host 1 pw")) {
             assertTrue(ConsoleService.containsSecret(secret), secret);
         }
-        for (String plain : List.of("/rcon", "/rcon use a", "/rcon add", "/rc add a b", "hello")) {
+        for (String plain : List.of("/bdc", "/bdc server", "/bdc server use a", "/bdc server add", "/bdc add a b", "hello")) {
             assertFalse(ConsoleService.containsSecret(plain), plain);
         }
     }

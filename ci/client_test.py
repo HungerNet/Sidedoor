@@ -224,13 +224,13 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     marker = uuid.uuid4().hex[:8]
     said = rf"<{PLAYER}> "
 
-    line = client.chat("/rc list", rf"\[{name}\] There are 1 ")
-    check(True, f"/rc <command>: {line}")
-    client.complete("/rc whitel", "whitelist")
-    client.complete("/rc whitelist rel", "whitelist reload")
+    line = client.chat("/bdc list", rf"\[{name}\] There are 1 ")
+    check(True, f"/bdc <command>: {line}")
+    client.complete("/bdc whitel", "whitelist")
+    client.complete("/bdc whitelist rel", "whitelist reload")
     check(client.indicator() != GREEN, "no indicator in normal mode")
 
-    client.chat("/rc", rf"\[Sidedoor\] Chat now goes to the console of {name}")
+    client.chat("/bdc", rf"\[Sidedoor\] Chat now goes to the console of {name}")
     check(client.indicator() == GREEN, "the indicator shows console mode")
     start = server.mark()
     client.chat(f"say bridge-{marker}", rf"\[{name}\] > say bridge-{marker}")
@@ -252,43 +252,43 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
 
 def hungerBridgeTest(client: Client, server: Server) -> None:
     link = server.pickupLink()
-    client.chat(f"/rcon add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
+    client.chat(f"/bdc server add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
     check(True, "HungerBridge: a pickup link adds the server")
     consoleModeTest(client, server, "bridge", r"\[(Not Secure\] \[)?\S+\]")
 
     marker = uuid.uuid4().hex[:8]
-    client.chat("/rcon console", r"\[bridge\] Live console on")
+    client.chat("/bdc server console", r"\[bridge\] Live console on")
     mark = client.mark()
     server.send(f"say live-{marker}")
     client.waitFor(rf"\[CHAT\] \[bridge\] \[.*live-{marker}", 15, mark)
     check(True, "the live console appears in chat")
-    client.chat("/rcon console", r"\[Sidedoor\] Live console off")
+    client.chat("/bdc server console", r"\[Sidedoor\] Live console off")
 
     history = (client.workdir / "command_history.txt").read_text()
-    check("/rc list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
+    check("/bdc list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
 
 
 def test(client: Client, server: Server, hunger_bridge: bool) -> None:
-    client.chat("/rcon", r"Status: No server selected")
-    client.chat(f"/rcon add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
+    client.chat("/bdc server", r"Status: No server selected")
+    client.chat(f"/bdc server add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
     check(True, "RCON: connects with a password containing spaces and symbols")
     consoleModeTest(client, server, "survival", r"\[Rcon\]")
     history = (client.workdir / "command_history.txt").read_text()
-    check("/rc list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
+    check("/bdc list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
     if hunger_bridge:
         hungerBridgeTest(client, server)
-        client.chat("/rcon use survival", r"\[Sidedoor\] Connected to survival")
-        client.chat("/rc seed", r"\[survival\] Seed: ")
-        check(True, "/rcon use switches between saved servers")
+        client.chat("/bdc server use survival", r"\[Sidedoor\] Connected to survival")
+        client.chat("/bdc seed", r"\[survival\] Seed: ")
+        check(True, "/bdc server use switches between saved servers")
     client.checkSuggestionThread()
     config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
 
-    client.type("/rcon config")
+    client.type("/bdc settings")
     time.sleep(1.5)
     client.screenshot("settings")
     client.key("Escape")
-    client.chat("/rcon list", r"> survival - RCON, 127\.0\.0\.1")
+    client.chat("/bdc server list", r"> survival - RCON, 127\.0\.0\.1")
     check(True, "the settings screen opens and closes")
 
 
