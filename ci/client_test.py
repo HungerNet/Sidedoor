@@ -330,7 +330,12 @@ def main() -> int:
     try:
         server = Server(args.server, args.minecraft, args.java, args.workdir / "test-server", args.port)
         client = Client(args.loader, args.minecraft, args.java, args.workdir / "test-client", args.port, args.jar)
-        server.waitFor(rf"{PLAYER} joined the game", 300)
+        try:
+            server.waitFor(rf"{PLAYER} (joined the game|.*lost connection)", 300)
+            server.waitFor(rf"{PLAYER} joined the game", 5)
+        except SystemExit:
+            print("Client log:", *client.lines[-120:], sep="\n", flush=True)  # says why
+            raise
         time.sleep(3)  # the loading screen closes shortly after
         client.waitUntilReady()
         test(client, server, args.server == "paper")
