@@ -238,7 +238,7 @@ class ConsoleServiceTest {
         try (FakeRconServer server = new FakeRconServer(c -> "ran " + c)) {
             configured(server);
             service.addShortcut("warn", " say restart soon ", this::reply);
-            assertEquals("YELLOW [Sidedoor] /bdc run warn now runs: say restart soon", next());
+            assertEquals("YELLOW [Sidedoor] /sd run warn now runs: say restart soon", next());
             service.runShortcut("WARN", null, this::reply);
             assertEquals("GRAY [test] > say restart soon", next());
             assertEquals("GREEN [test] ran say restart soon", next());
@@ -256,11 +256,11 @@ class ConsoleServiceTest {
 
     @Test
     void recognizesCommandsWithSecrets() {
-        for (String secret : List.of("/bdc server add a rcon host 1 pw", "/bdc  server  add a hungerbridge http://x",
-                "/rcon add a rcon host 1 pw", "/rcon parameter host 1 pw")) {
+        for (String secret : List.of("/sd server add a rcon host 1 pw", "/sd  server  add a hungerbridge http://x",
+                "/bdc server add a rcon host 1 pw", "/rcon add a rcon host 1 pw", "/rcon parameter host 1 pw")) {
             assertTrue(ConsoleService.containsSecret(secret), secret);
         }
-        for (String plain : List.of("/bdc", "/bdc server", "/bdc server use a", "/bdc server add", "/bdc add a b", "hello")) {
+        for (String plain : List.of("/sd", "/sd server", "/sd server use a", "/sd server add", "/sd add a b", "hello")) {
             assertFalse(ConsoleService.containsSecret(plain), plain);
         }
     }

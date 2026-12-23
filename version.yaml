@@ -1,10 +1,9 @@
 # On a push to main, CI publishes this version as a GitHub release when run is true.
 # "-dev." versions and versions already released are skipped. Betas are normal releases too.
-run: true
-version: "2.0-beta.4"
+run: false
+version: "2.0-beta.5"
 description: |
-  Fixed: the live console now comes back after a restart of a server behind a proxy, and a server
-  in the config file that can't be read is kept in a copy instead of being lost.
+  The command /bdc is now /sd, with the same words after it. /ac stays.
 
   One universal jar for Fabric and NeoForge clients on Minecraft 1.21.11, 26.1.2, 26.2, 26.3,
   26.4 and 26.4.1. See CHANGELOG.md.

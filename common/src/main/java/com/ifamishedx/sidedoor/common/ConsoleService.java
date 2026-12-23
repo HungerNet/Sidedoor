@@ -32,7 +32,7 @@ public final class ConsoleService {
     private static final int MAX_QUEUED = 64;
     private static final ChatLine TOO_MANY = ChatLine.error("Not sent: too many commands are waiting for the server");
     /** Also those of older versions: someone may still type them out of habit. */
-    private static final Pattern SECRET_COMMAND = Pattern.compile("^/(bdc\\s+server\\s+add|rcon\\s+(add|parameter))\\s+\\S");
+    private static final Pattern SECRET_COMMAND = Pattern.compile("^/((sd|bdc)\\s+server\\s+add|rcon\\s+(add|parameter))\\s+\\S");
     /** How long completion rests after a failure, so typing does not hammer a server that is down. */
     private static final long COMPLETION_PAUSE_NANOS = TimeUnit.SECONDS.toNanos(30);
     /** Commands can change while connected (a reload), so what completion learned expires. */
@@ -195,7 +195,7 @@ public final class ConsoleService {
     }
 
     private static ChatLine unknown(String name) {
-        return ChatLine.error("There is no server called " + name + ". See /bdc server list");
+        return ChatLine.error("There is no server called " + name + ". See /sd server list");
     }
 
     private static void reportSaved(boolean saved, Consumer<ChatLine> reply) {
@@ -204,14 +204,14 @@ public final class ConsoleService {
 
     // --- commands -----------------------------------------------------------------------------
 
-    /** {@code /bdc <command>} and chat in console mode: runs one command and replies with its output. */
+    /** {@code /sd <command>} and chat in console mode: runs one command and replies with its output. */
     public void run(String command, Consumer<ChatLine> reply) {
         String line = command.strip();
         if (line.isEmpty()) return;
         // Decided now, not when the worker gets to it: the player may switch servers in between.
         SavedServer server = config.active();
         if (server == null) {
-            reply.accept(ChatLine.error("No server selected. Use /bdc server to see how to add one."));
+            reply.accept(ChatLine.error("No server selected. Use /sd server to see how to add one."));
             return;
         }
         reply.accept(ChatLine.from(server, ChatLine.Color.GRAY, "> " + line));
@@ -232,7 +232,7 @@ public final class ConsoleService {
     }
 
     /**
-     * {@code /bdc on <servers> <command>}: runs one command on several servers, given as names with
+     * {@code /sd on <servers> <command>}: runs one command on several servers, given as names with
      * commas in between or {@link #ALL}. If one name is wrong, it runs on none.
      */
     public void runOn(String targets, String command, Consumer<ChatLine> reply) {
@@ -252,7 +252,7 @@ public final class ConsoleService {
             }
         }
         if (servers.isEmpty()) {
-            reply.accept(ChatLine.error("No saved servers. Use /bdc server to see how to add one."));
+            reply.accept(ChatLine.error("No saved servers. Use /sd server to see how to add one."));
             return;
         }
         String names = String.join(", ", servers.stream().map(SavedServer::name).toList());
@@ -262,7 +262,7 @@ public final class ConsoleService {
 
     // --- shortcuts ----------------------------------------------------------------------------
 
-    /** {@code /bdc run <name> [servers]}: runs a saved command on the active server, or on {@code targets}. */
+    /** {@code /sd run <name> [servers]}: runs a saved command on the active server, or on {@code targets}. */
     public void runShortcut(String name, String targets, Consumer<ChatLine> reply) {
         String command = config.shortcuts().get(name);
         if (command == null) reply.accept(unknownShortcut(name));
@@ -277,7 +277,7 @@ public final class ConsoleService {
             return;
         }
         reportSaved(config.putShortcut(name, line), reply);
-        reply.accept(ChatLine.info("/bdc run " + name + " now runs: " + line));
+        reply.accept(ChatLine.info("/sd run " + name + " now runs: " + line));
     }
 
     public void removeShortcut(String name, Consumer<ChatLine> reply) {
@@ -291,15 +291,15 @@ public final class ConsoleService {
 
     public List<ChatLine> listShortcuts() {
         Map<String, String> shortcuts = config.shortcuts();
-        if (shortcuts.isEmpty()) return List.of(ChatLine.info("No shortcuts. Add one with /bdc shortcut add <name> <command>"));
+        if (shortcuts.isEmpty()) return List.of(ChatLine.info("No shortcuts. Add one with /sd shortcut add <name> <command>"));
         List<ChatLine> lines = new ArrayList<>();
-        lines.add(ChatLine.info("Shortcuts, for /bdc run <name>:"));
+        lines.add(ChatLine.info("Shortcuts, for /sd run <name>:"));
         shortcuts.forEach((name, command) -> lines.add(ChatLine.of(ChatLine.Color.YELLOW, "  " + name).and(ChatLine.Color.GRAY, " - " + command)));
         return lines;
     }
 
     private static ChatLine unknownShortcut(String name) {
-        return ChatLine.error("There is no shortcut called " + name + ". See /bdc shortcut");
+        return ChatLine.error("There is no shortcut called " + name + ". See /sd shortcut");
     }
 
     // --- completion ---------------------------------------------------------------------------
@@ -345,7 +345,7 @@ public final class ConsoleService {
 
     // --- live console -------------------------------------------------------------------------
 
-    /** {@code /bdc server console}: turns the live console of the active server on or off. */
+    /** {@code /sd server console}: turns the live console of the active server on or off. */
     public synchronized void toggleStream(Consumer<ChatLine> output) {
         if (isStreaming()) {
             stopStream();
@@ -381,7 +381,7 @@ public final class ConsoleService {
         return current != null && !current.connection.isClosed() && current.server.sameConsole(config.active());
     }
 
-    /** {@code /bdc server}: usage, connection status and the caller's chat mode. */
+    /** {@code /sd server}: usage, connection status and the caller's chat mode. */
     public List<ChatLine> help(boolean consoleMode) {
         SavedServer server = config.active();
         boolean connected = isConnected();
@@ -390,13 +390,13 @@ public final class ConsoleService {
         return List.of(
                 ChatLine.of(ChatLine.Color.GOLD, "--- Sidedoor ---"),
                 // Ten lines in all, none too long for one: that is what chat shows without opening it.
-                usage("/bdc [command]", "console mode, or run one command"),
+                usage("/sd [command]", "console mode, or run one command"),
                 usage("/ac [message]", "normal chat, or send one message"),
-                usage("/bdc on <servers> <command>", "for several: a,b or all"),
-                usage("/bdc run, /bdc shortcut", "saved commands"),
-                usage("/bdc server add", "add an RCON or HungerBridge server"),
-                usage("/bdc server list, use, link, console", "and more"),
-                usage("/bdc settings", "open the settings"),
+                usage("/sd on <servers> <command>", "for several: a,b or all"),
+                usage("/sd run, /sd shortcut", "saved commands"),
+                usage("/sd server add", "add an RCON or HungerBridge server"),
+                usage("/sd server list, use, link, console", "and more"),
+                usage("/sd settings", "open the settings"),
                 ChatLine.of(ChatLine.Color.AQUA, "Status: ").and(connected ? ChatLine.Color.GREEN : ChatLine.Color.RED, status),
                 ChatLine.of(ChatLine.Color.AQUA, "Mode: ")
                         .and(ChatLine.Color.WHITE, consoleMode ? "chat goes to the console" : "normal chat"));
@@ -406,10 +406,10 @@ public final class ConsoleService {
         return ChatLine.of(ChatLine.Color.YELLOW, command).and(ChatLine.Color.GRAY, " - " + description);
     }
 
-    /** {@code /bdc server list} */
+    /** {@code /sd server list} */
     public List<ChatLine> list() {
         List<SavedServer> servers = config.servers();
-        if (servers.isEmpty()) return List.of(ChatLine.info("No saved servers. Use /bdc server to see how to add one."));
+        if (servers.isEmpty()) return List.of(ChatLine.info("No saved servers. Use /sd server to see how to add one."));
         SavedServer active = config.active();
         List<ChatLine> lines = new ArrayList<>();
         lines.add(ChatLine.info("Saved servers:"));

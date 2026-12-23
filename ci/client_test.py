@@ -228,13 +228,13 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
     marker = uuid.uuid4().hex[:8]
     said = rf"<{PLAYER}> "
 
-    line = client.chat("/bdc list", rf"\[{name}\] There are 1 ")
-    check(True, f"/bdc <command>: {line}")
-    client.complete("/bdc whitel", "whitelist")
-    client.complete("/bdc whitelist rel", "whitelist reload")
+    line = client.chat("/sd list", rf"\[{name}\] There are 1 ")
+    check(True, f"/sd <command>: {line}")
+    client.complete("/sd whitel", "whitelist")
+    client.complete("/sd whitelist rel", "whitelist reload")
     check(client.indicator() != GREEN, "no indicator in normal mode")
 
-    client.chat("/bdc", rf"\[Sidedoor\] Chat now goes to the console of {name}")
+    client.chat("/sd", rf"\[Sidedoor\] Chat now goes to the console of {name}")
     check(client.indicator() == GREEN, "the indicator shows console mode")
     start = server.mark()
     client.chat(f"say bridge-{marker}", rf"\[{name}\] > say bridge-{marker}")
@@ -258,60 +258,60 @@ def consoleModeTest(client: Client, server: Server, name: str, runs: str) -> Non
         client.key("F8")
         client.waitFor(rf"\[CHAT\].*{expect}", 10, mark)
     check(True, "F8 switches console mode on and off")
-    client.chat("/bdc shortcut add players list", r"/bdc run players now runs: list")
-    client.chat("/bdc run players", rf"\[{name}\] There are 1 ")
+    client.chat("/sd shortcut add players list", r"/sd run players now runs: list")
+    client.chat("/sd run players", rf"\[{name}\] There are 1 ")
     check(True, "a shortcut runs its command")
 
 
 def hungerBridgeTest(client: Client, server: Server) -> None:
     link = server.pickupLink()
-    client.chat(f"/bdc server add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
+    client.chat(f"/sd server add bridge hungerbridge {link}", r"\[Sidedoor\] Connected to bridge")
     check(True, "HungerBridge: a pickup link adds the server")
     consoleModeTest(client, server, "bridge", r"\[(Not Secure\] \[)?\S+\]")
 
     marker = uuid.uuid4().hex[:8]
-    client.chat("/bdc server console", r"\[bridge\] Live console on")
+    client.chat("/sd server console", r"\[bridge\] Live console on")
     mark = client.mark()
     server.send(f"say live-{marker}")
     client.waitFor(rf"\[CHAT\] \[bridge\] \[.*live-{marker}", 15, mark)
     check(True, "the live console appears in chat")
-    client.chat("/bdc server console", r"\[Sidedoor\] Live console off")
+    client.chat("/sd server console", r"\[Sidedoor\] Live console off")
 
     history = (client.workdir / "command_history.txt").read_text()
-    check("/bdc list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
+    check("/sd list" in history and "passkey" not in history, "command_history.txt has the commands but not the pickup link")
 
 
 def test(client: Client, server: Server, hunger_bridge: bool) -> None:
     client.waitFor(r"\[CHAT\].*Console commands now go to linked", 5)
-    client.chat("/bdc server remove linked", r"\[Sidedoor\] Removed linked")
+    client.chat("/sd server remove linked", r"\[Sidedoor\] Removed linked")
     check(True, "joining a Minecraft server picks the console linked to it")
-    client.chat("/bdc server", r"Status: No server selected")
-    client.chat(f"/bdc server add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
+    client.chat("/sd server", r"Status: No server selected")
+    client.chat(f"/sd server add survival rcon 127.0.0.1 {server.rcon_port} {RCON_PASSWORD}", r"\[Sidedoor\] Connected to survival")
     check(True, "RCON: connects with a password containing spaces and symbols")
     consoleModeTest(client, server, "survival", r"\[Rcon\]")
     history = (client.workdir / "command_history.txt").read_text()
-    check("/bdc list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
+    check("/sd list" in history and RCON_PASSWORD not in history, "command_history.txt has the commands but not the password")
     if hunger_bridge:
         hungerBridgeTest(client, server)
-        client.chat("/bdc server use survival", r"\[Sidedoor\] Connected to survival")
-        client.chat("/bdc seed", r"\[survival\] Seed: ")
-        check(True, "/bdc server use switches between saved servers")
-        for command in ("/bdc on all list", "/bdc on bridge,survival list", "/bdc run players all"):
+        client.chat("/sd server use survival", r"\[Sidedoor\] Connected to survival")
+        client.chat("/sd seed", r"\[survival\] Seed: ")
+        check(True, "/sd server use switches between saved servers")
+        for command in ("/sd on all list", "/sd on bridge,survival list", "/sd run players all"):
             mark = client.type(command)
             for name in ("survival", "bridge"):
                 client.waitFor(rf"\[CHAT\].*\[{name}\] There are 1 ", 15, mark)
         check(True, "a command and a shortcut run on several servers at once")
-    client.complete("/bdc on survival whitel", "whitelist")
-    client.chat("/bdc server link survival", r"Joining 127\.0\.0\.1(:\d+)? now picks survival")
+    client.complete("/sd on survival whitel", "whitelist")
+    client.chat("/sd server link survival", r"Joining 127\.0\.0\.1(:\d+)? now picks survival")
     client.checkSuggestionThread()
     config = (client.workdir / "config" / "sidedoor.json").read_text()
     check('"survival"' in config and RCON_PASSWORD not in config, "the config does not show the password")
 
-    client.type("/bdc settings")
+    client.type("/sd settings")
     time.sleep(1.5)
     client.screenshot("settings")
     client.key("Escape")
-    client.chat("/bdc server list", r"> survival - RCON, 127\.0\.0\.1")
+    client.chat("/sd server list", r"> survival - RCON, 127\.0\.0\.1")
     check(True, "the settings screen opens and closes")
 
 

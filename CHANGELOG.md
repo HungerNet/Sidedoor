@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0-beta.5
+
+### Changed
+* **`/bdc` is now `/sd`**, with the same words after it: `/sd server`, `/sd on`, `/sd run` and so on.
+  `/ac` stays.
+
 ## 2.0-beta.4
 
 ### Fixed

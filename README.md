@@ -21,7 +21,7 @@ Formerly *RCON Client*.
 1. Download `Sidedoor-<version>.jar` from the [releases](https://github.com/HungerNet/Sidedoor/releases).
 2. Put it into the `mods/` folder of your **client**. On Fabric, add
    [Fabric API](https://modrinth.com/mod/fabric-api) too.
-3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/bdc list`.
+3. Start the game, join a world or server, [add your server](#adding-a-server), and type `/sd list`.
 
 The Minecraft server needs no mod: RCON is part of Minecraft, and HungerBridge is a server plugin
 or mod of its own.
@@ -41,7 +41,7 @@ or mod of its own.
 
 ## Adding a server
 
-Use the settings screen (mod list, or `/bdc settings`), or a command as below.
+Use the settings screen (mod list, or `/sd settings`), or a command as below.
 
 ### RCON
 
@@ -49,7 +49,7 @@ Set `enable-rcon=true` and `rcon.password` in the server's `server.properties`, 
 then type in chat:
 
 ```
-/bdc server add survival rcon example.com 25575 my password
+/sd server add survival rcon example.com 25575 my password
 ```
 
 ### HungerBridge
@@ -77,7 +77,7 @@ hb token create my-name console
 It prints a pickup path that works once, for five minutes. Put the server's address in front of it:
 
 ```
-/bdc server add survival hungerbridge http://example.com:1913/pickup/...?passkey=...
+/sd server add survival hungerbridge http://example.com:1913/pickup/...?passkey=...
 ```
 
 By default HungerBridge accepts connections only from its own machine. To reach it from elsewhere,
@@ -86,7 +86,7 @@ the server.
 
 ### Picking a server automatically
 
-Join the Minecraft server and type `/bdc server link survival`. From then on, joining it with the same
+Join the Minecraft server and type `/sd server link survival`. From then on, joining it with the same
 address switches to the console `survival`, so a command does not end up on the wrong server. On a
 Minecraft server without a link, nothing changes. The settings screen has the address too.
 
@@ -94,28 +94,28 @@ Minecraft server without a link, nothing changes. The settings screen has the ad
 
 | Command | What it does |
 |---|---|
-| `/bdc` | Console mode: what you type in chat runs as a console command. Anything with a `/` still runs as yourself |
-| `/bdc <command>` | Run one console command |
+| `/sd` | Console mode: what you type in chat runs as a console command. Anything with a `/` still runs as yourself |
+| `/sd <command>` | Run one console command |
 | `/ac` | Back to normal chat |
 | `/ac <message>` | Send one normal chat message, also while in console mode |
 | **F8** | Console mode on or off. Change the key in *Options > Controls*, under *Multiplayer* |
-| `/bdc on <servers> <command>` | Run a command on several servers: names with commas in between (`survival,lobby`), or `all` |
-| `/bdc run <shortcut> [servers]` | Run a shortcut, on the server in use or on those given |
-| `/bdc shortcut` | List the shortcuts |
-| `/bdc shortcut add <name> <command>` | Save a command as a shortcut, or replace one |
-| `/bdc shortcut remove <name>` | Delete a shortcut |
-| `/bdc settings` | Open the settings |
-| `/bdc server` | Help, connection status and current mode |
-| `/bdc server list` | Saved servers |
-| `/bdc server use <name>` | Switch to a saved server |
-| `/bdc server add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
-| `/bdc server add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
-| `/bdc server remove <name>` | Forget a saved server |
-| `/bdc server link <name>` | Pick that server whenever you join the Minecraft server you are on now |
-| `/bdc server unlink <name>` | No longer pick it automatically |
-| `/bdc server console` | Live console on or off (HungerBridge only) |
+| `/sd on <servers> <command>` | Run a command on several servers: names with commas in between (`survival,lobby`), or `all` |
+| `/sd run <shortcut> [servers]` | Run a shortcut, on the server in use or on those given |
+| `/sd shortcut` | List the shortcuts |
+| `/sd shortcut add <name> <command>` | Save a command as a shortcut, or replace one |
+| `/sd shortcut remove <name>` | Delete a shortcut |
+| `/sd settings` | Open the settings |
+| `/sd server` | Help, connection status and current mode |
+| `/sd server list` | Saved servers |
+| `/sd server use <name>` | Switch to a saved server |
+| `/sd server add <name> rcon <host> <port> <password>` | Save an RCON server and switch to it. The password is the rest of the line and may contain spaces and symbols |
+| `/sd server add <name> hungerbridge <pickup link>` | Save a HungerBridge server and switch to it. Instead of a link: `<address> <token ID> <token secret>` |
+| `/sd server remove <name>` | Forget a saved server |
+| `/sd server link <name>` | Pick that server whenever you join the Minecraft server you are on now |
+| `/sd server unlink <name>` | No longer pick it automatically |
+| `/sd server console` | Live console on or off (HungerBridge only) |
 
-The words `on`, `run`, `shortcut`, `server` and `settings` after `/bdc` belong to the mod. If your
+The words `on`, `run`, `shortcut`, `server` and `settings` after `/sd` belong to the mod. If your
 server has a console command that starts with one of them, run it in console mode.
 
 **Good to know**
@@ -125,7 +125,7 @@ server has a console command that starts with one of them, run it in console mod
 * Commands run without asking for confirmation, also dangerous ones such as `stop`.
 * Tab completion asks the server's `help` command. It knows every command and its options, but
   not every value: it proposes player names, game modes, and item, block, entity and effect IDs.
-* `/bdc on` and shortcuts with servers wait until every server has answered (or cannot be reached)
+* `/sd on` and shortcuts with servers wait until every server has answered (or cannot be reached)
   before the next one starts. If one of the names is wrong, the command runs on none.
 * The live console shows at most 20 lines per second and says how many it skipped.
 
@@ -144,8 +144,9 @@ server has a console command that starts with one of them, run it in console mod
 Remove the old jar. The server saved in `config/rconclient.properties` is imported as `default`;
 the old file is left as it is and no longer used, so you can delete it.
 
-`/rc` and `/rcon` are now `/bdc` and `/bdc server`. The mod no longer knows the old commands, so
-Minecraft sends them to the server you are playing on. Do not type a password after them.
+`/rc` and `/rcon` are now `/sd` and `/sd server`; so is `/bdc`, which 2.0-beta.3 and 2.0-beta.4 used
+for both. The mod no longer knows the old commands, so Minecraft sends them to the
+server you are playing on. Do not type a password after them.
 
 ## Problems and ideas
 

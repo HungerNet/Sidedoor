@@ -23,7 +23,7 @@ import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
 import static com.mojang.brigadier.arguments.StringArgumentType.string;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
 
-/** The client-side commands {@code /bdc} and {@code /ac}, for any loader's source type. */
+/** The client-side commands {@code /sd} and {@code /ac}, for any loader's source type. */
 final class Commands<S> {
 
     private final Sidedoor mod;
@@ -44,9 +44,9 @@ final class Commands<S> {
             return builder.buildFuture();
         });
 
-        // A word after /bdc that is not one of ours is a console command, so only a few words are taken,
+        // A word after /sd that is not one of ours is a console command, so only a few words are taken,
         // none of them a command of Minecraft. Console mode runs even those.
-        dispatcher.register(literal("bdc")
+        dispatcher.register(literal("sd")
                 .executes(run(context -> mod.setConsoleMode(true)))
                 .then(argument("command", greedyString())
                         .suggests(Compat.suggestions(mod::suggest))
@@ -56,7 +56,7 @@ final class Commands<S> {
                         .executes(run(context -> {
                             String[] parts = getString(context, "servers and command").strip().split("\\s+", 2);
                             if (parts.length == 2) service.runOn(parts[0], parts[1], Sidedoor::show);
-                            else Sidedoor.show(ChatLine.error("Add a command: /bdc on " + parts[0] + " <command>"));
+                            else Sidedoor.show(ChatLine.error("Add a command: /sd on " + parts[0] + " <command>"));
                         }))))
                 .then(literal("run").then(argument("shortcut", word()).suggests(shortcuts)
                         .executes(run(context -> service.runShortcut(getString(context, "shortcut"), null, Sidedoor::show)))
